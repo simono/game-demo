@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Police Academy</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #9ccbea; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; position: fixed; inset: 0; }
+  #home {
+    position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: calc(env(safe-area-inset-left) + 10px);
+    width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; text-decoration: none; background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 12px; z-index: 2;
+  }
+  #home[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<a id="home" href="index.html" aria-label="Zur Spielauswahl">🏠</a>
+<script>
+const canvas = document.getElementById('game'), ctx = canvas.getContext('2d'), homeBtn = document.getElementById('home');
+let maxDpr = 2;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  vignette = null;
+}
+let vignette = null;
+addEventListener('resize', resize); resize();
+const W = () => innerWidth, H = () => innerHeight;
+const touchUI = matchMedia('(pointer: coarse)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+let seed = 7;
+const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+// ── Töne ────────────────────────────────────────────────────────────
+let ac = null, sirenOsc = null, sirenGain = null, engOsc = null, engGain = null;
+function audio() { try { ac = ac || new AudioContext(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} return ac; }
+function tone(freq, dur, type = 'square', vol = 0.05, slide = 0) {
+  if (!audio()) return;
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+function startLoops() {
+  if (!audio() || sirenOsc) return;
+  sirenOsc = ac.createOscillator(); sirenGain = ac.createGain();
+  sirenOsc.type = 'triangle'; sirenGain.gain.value = 0;
+  sirenOsc.connect(sirenGain).connect(ac.destination); sirenOsc.start();
+  engOsc = ac.createOscillator(); engGain = ac.createGain();
+  engOsc.type = 'sawtooth'; engGain.gain.value = 0;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400;
+  engOsc.connect(lp).connect(engGain).connect(ac.destination); engOsc.start();
+}
+const SFX = {
+  bump: () => tone(110, 0.18, 'square', 0.06, -60),
+  caught: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'square', 0.05), i * 110)); },
+  alarm: () => { [880, 660, 880, 660].forEach((f, i) => setTimeout(() => tone(f, 0.15, 'square', 0.04), i * 160)); },
+  click: () => tone(660, 0.06, 'square', 0.04),
+};
+
+// ── Farben, Licht, Dunst ────────────────────────────────────────────
+const RGB = new Map();
+function rgbOf(hex) {
+  let c = RGB.get(hex);
+  if (!c) { const n = parseInt(hex.slice(1), 16); c = [n >> 16, (n >> 8) & 255, n & 255]; RGB.set(hex, c); }
+  return c;
+}
+const HAZE = rgbOf('#c6dcea');
+const Q = { fogStart: 150, fogEnd: 380, win: 150, prop: 170 };
+const fogT = d => clamp((d - Q.fogStart) / (Q.fogEnd - Q.fogStart), 0, 0.96);
+function paint(hex, lit, dist) {
+  const c = rgbOf(hex), f = fogT(dist);
+  const ch = i => Math.min(255, c[i] * lit) * (1 - f) + HAZE[i] * f | 0;
+  return `rgb(${ch(0)},${ch(1)},${ch(2)})`;
+}
+function lighten(hex, t) {
+  const c = rgbOf(hex), ch = i => (c[i] + (255 - c[i]) * t) | 0;
+  return '#' + ((1 << 24) | (ch(0) << 16) | (ch(1) << 8) | ch(2)).toString(16).slice(1);
+}
+const darken = (hex, t) => { const c = rgbOf(hex), ch = i => (c[i] * (1 - t)) | 0; return '#' + ((1 << 24) | (ch(0) << 16) | (ch(1) << 8) | ch(2)).toString(16).slice(1); };
+// Die Sonne steht schräg hinter der Stadt; Schatten fallen in Richtung SH.
+const SUN = (() => { const x = 0.5, y = 0.8, z = 0.33, l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; })();
+const SH = [-SUN[0] / SUN[1], -SUN[2] / SUN[1]];
+const litOf = (nx, ny, nz) => 0.56 + 0.52 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) + 0.08 * Math.max(0, ny);
+
+// ── Körper aus Flächen ──────────────────────────────────────────────
+const HEX_FACES = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]], HEX_BOTTOM = [3, 2, 1, 0];
+function hexPart(v, color, under) { const f = HEX_FACES.slice(); if (under) f.push(HEX_BOTTOM); return { v, f, color }; }
+function boxW(x0, y0, z0, x1, y1, z1, color, under) {
+  return hexPart([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], color, under);
+}
+// Senkrechter Körper aus Ringen [[y, r], ...] von unten nach oben (Baumkronen, Brunnen, Tanks)
+function ringPart(cx, cz, rings, n, color, rot = 0) {
+  const v = [], f = [];
+  for (const [y, r] of rings) for (let i = 0; i < n; i++) { const a = rot + i / n * 2 * Math.PI; v.push([cx + Math.cos(a) * r, y, cz + Math.sin(a) * r]); }
+  for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n; f.push([a, b, b + n, a + n]); }
+  const top = [], bot = [];
+  for (let i = 0; i < n; i++) { top.push((rings.length - 1) * n + i); bot.push(n - 1 - i); }
+  f.push(top, bot);
+  return { v, f, color };
+}
+function faceNormal(V, idx) {
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < idx.length; i++) {
+    const a = V[idx[i]], b = V[idx[(i + 1) % idx.length]];
+    nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const l = Math.hypot(nx, ny, nz) || 1;
+  return [nx / l, ny / l, nz / l];
+}
+function prepPart(pt) {
+  if (pt.N) return;
+  const V = pt.v;
+  let cx = 0, cy = 0, cz = 0;
+  for (const p of V) { cx += p[0]; cy += p[1]; cz += p[2]; }
+  cx /= V.length; cy /= V.length; cz /= V.length;
+  pt.c = [cx, cy, cz];
+  pt.N = pt.f.map(idx => {
+    const n = faceNormal(V, idx);
+    let fx = 0, fy = 0, fz = 0;
+    for (const i of idx) { fx += V[i][0]; fy += V[i][1]; fz += V[i][2]; }
+    fx /= idx.length; fy /= idx.length; fz /= idx.length;
+    if ((fx - cx) * n[0] + (fy - cy) * n[1] + (fz - cz) * n[2] < 0) { n[0] = -n[0]; n[1] = -n[1]; n[2] = -n[2]; }
+    return n;
+  });
+}
+function drawPart(pt, dist) {
+  prepPart(pt);
+  const V = pt.v, cv = new Array(V.length), color = pt.colorFn ? pt.colorFn() : pt.color;
+  for (let k = 0; k < pt.f.length; k++) {
+    const idx = pt.f[k], n = pt.N[k], o = V[idx[0]];
+    if (n[0] * (cam.x - o[0]) + n[1] * (cam.y - o[1]) + n[2] * (cam.z - o[2]) <= 0) continue;
+    const pts = idx.map(i => cv[i] || (cv[i] = toCam(V[i][0], V[i][1], V[i][2])));
+    drawPoly(pts, paint(color, pt.glow ? 1.1 : litOf(n[0], n[1], n[2]) * (pt.shine || 1), dist));
+  }
+}
+const partDist = pt => { prepPart(pt); return Math.hypot(pt.c[0] - cam.x, pt.c[1] - cam.y, pt.c[2] - cam.z); };
+function drawParts(parts, dist) {
+  if (parts.length > 1) parts = parts.map(p => [partDist(p), p]).sort((a, b) => b[0] - a[0]).map(a => a[1]);
+  for (const p of parts) drawPart(p, dist);
+}
+// Schrift auf einer Fläche: tl, tr, bl sind Ecken in der Welt, n zeigt nach außen.
+function drawLabel(lb, dist) {
+  const { n, tl, tr, bl } = lb;
+  if (n[0] * (cam.x - tl[0]) + n[1] * (cam.y - tl[1]) + n[2] * (cam.z - tl[2]) <= 0) return;
+  const a = toCam(...tl), b = toCam(...tr), c = toCam(...bl);
+  if (a[2] < 2 || b[2] < 2 || c[2] < 2) return;
+  const A = proj(a), B = proj(b), C = proj(c);
+  if (Math.hypot(B[0] - A[0], B[1] - A[1]) < 16) return;
+  ctx.save();
+  ctx.transform((B[0] - A[0]) / 100, (B[1] - A[1]) / 100, (C[0] - A[0]) / 20, (C[1] - A[1]) / 20, A[0], A[1]);
+  ctx.font = '900 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = paint(lb.color, 1, dist);
+  ctx.fillText(lb.text, 50, 11, 96);
+  ctx.restore();
+}
+
+// ── Die Stadt ───────────────────────────────────────────────────────
+// Straßen liegen auf den Linien x = i*P und z = j*P; dazwischen die Häuserblöcke.
+const N = 8, ROAD = 24, P = 104, CITY = N * P, HALF = ROAD / 2;
+const STATION = { bx: 3, bz: 3 };
+const buildings = [], props = [], solids = [], posts = [], groundParts = [], flats = [], blockKind = [], shadows = [];
+const FACADES = ['#b5654a', '#c98d6b', '#d9c7a7', '#e8e2d4', '#9aa3a8', '#efe9df', '#a0522d', '#c2b8a3', '#8a9aa6', '#d4b48c', '#b9a58c', '#cfd6dc'];
+const AWNINGS = ['#b03a2e', '#1e8449', '#2c3e50', '#ca6f1e', '#7d3c98', '#1f618d'];
+const GLASS = {
+  blue: ['#8fb4d4', '#a7c7e2', '#7aa0c2', '#bcd6ea', '#6d93b5'],
+  dark: ['#3c4c5c', '#33414f', '#4b5c6c', '#d6dfe6', '#56687a'],
+};
+const GLASS_HI = { blue: GLASS.blue.map(c => lighten(c, 0.45)), dark: GLASS.dark.map(c => lighten(c, 0.3)) };
+const TREE_GREENS = ['#3f8f3a', '#4a9b3f', '#367d34', '#5aa84a', '#43913f'];
+
+function hull(pts) {
+  pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+function boxShadow(x0, z0, x1, z1, h) {
+  const ox = SH[0] * h, oz = SH[1] * h;
+  const pts = hull([[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0 + ox, z0 + oz], [x1 + ox, z0 + oz], [x1 + ox, z1 + oz], [x0 + ox, z1 + oz]]);
+  shadows.push({ pts, x: (x0 + x1) / 2 + ox / 2, z: (z0 + z1) / 2 + oz / 2, r: Math.hypot(x1 - x0 + Math.abs(ox), z1 - z0 + Math.abs(oz)) / 2 });
+}
+function addProp(x, z, r, parts, labels) { const p = { x, z, r, parts, labels: labels || [] }; props.push(p); return p; }
+function addTree(x, z, big = 1) {
+  const g = TREE_GREENS[Math.floor(rnd() * TREE_GREENS.length)], s = big * (0.85 + rnd() * 0.35);
+  addProp(x, z, 4 * s, [
+    ringPart(x, z, [[0, 0.55 * s], [4.2 * s, 0.38 * s]], 6, '#6b4a2b'),
+    ringPart(x, z, [[3.4 * s, 2.3 * s], [6.2 * s, 3.9 * s], [9.2 * s, 3.3 * s], [11 * s, 1.5 * s]], 8, g, rnd()),
+  ]);
+  posts.push({ x, z, r: 0.8 });
+  const ox = SH[0] * 7 * s, oz = SH[1] * 7 * s, pts = [[x, z]];
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 2 * Math.PI; pts.push([x + ox + Math.cos(a) * 3.6 * s, z + oz + Math.sin(a) * 3.6 * s]); }
+  shadows.push({ pts: hull(pts), x: x + ox, z: z + oz, r: 6 * s });
+}
+function addBuilding(x0, z0, x1, z1, h, opts = {}) {
+  const tower = h >= 52;
+  const color = opts.color || (tower ? pick2(['#7f95a8', '#8c9daa', '#6f8496']) : FACADES[Math.floor(rnd() * FACADES.length)]);
+  const b = {
+    x0, z0, x1, z1, y0: 0, y1: h, color, base: darken(color, 0.25), idx: buildings.length,
+    glass: opts.glass || (tower || rnd() < 0.4 ? 'blue' : 'dark'), ww: tower ? 5.2 : 2.6, wh: tower ? 4.6 : 3.4,
+    shop: opts.shop || [false, false, false, false], before: [], after: [],
+  };
+  const cc = opts.cornice || (tower ? '#d5dde3' : lighten(color, 0.35));
+  b.after.push(boxW(x0 - 0.5, h - 0.7, z0 - 0.5, x1 + 0.5, h + 0.6, z1 + 0.5, cc, true));
+  // Technik auf dem Dach
+  if (!opts.noRoof) {
+    const n = 1 + Math.floor(rnd() * 2);
+    for (let i = 0; i < n; i++) {
+      const w = 3 + rnd() * 4, d = 3 + rnd() * 4, cx = x0 + 4 + rnd() * (x1 - x0 - 8 - w), cz = z0 + 4 + rnd() * (z1 - z0 - 8 - d);
+      b.before.push(boxW(cx, h, cz, cx + w, h + 2.5 + rnd() * 2, cz + d, '#9ea3a8'));
+    }
+    if (rnd() < 0.35) {
+      const cx = x0 + 6 + rnd() * (x1 - x0 - 12), cz = z0 + 6 + rnd() * (z1 - z0 - 12);
+      b.before.push(ringPart(cx, cz, [[h, 2.2], [h + 5, 2.2], [h + 6.2, 1.2]], 8, '#8b6b4a'));
+    }
+  }
+  // Markisen über den Läden
+  for (let s = 0; s < 4; s++) if (b.shop[s]) {
+    const col = AWNINGS[Math.floor(rnd() * AWNINGS.length)];
+    const aw = awning(b, s, col);
+    aw.side = s; b.after.push(aw);
+  }
+  buildings.push(b);
+  solids.push(b);
+  boxShadow(x0, z0, x1, z1, h);
+  return b;
+}
+const pick2 = a => a[Math.floor(rnd() * a.length)];
+const SIDES = b => [[b.x0, b.z0, b.x1, b.z0, 0, -1], [b.x1, b.z0, b.x1, b.z1, 1, 0], [b.x1, b.z1, b.x0, b.z1, 0, 1], [b.x0, b.z1, b.x0, b.z0, -1, 0]];
+function awning(b, s, col) {
+  const [ax, az, bx, bz, nx, nz] = SIDES(b)[s];
+  const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+  const p = (t, out, y) => [ax + ux * t + nx * out, y, az + uz * t + nz * out];
+  const t0 = 1, t1 = len - 1;
+  return hexPart([p(t0, 0, 5.3), p(t1, 0, 5.3), p(t1, 2.6, 5.3), p(t0, 2.6, 5.3), p(t0, 0, 6.6), p(t1, 0, 6.6), p(t1, 2.6, 5.7), p(t0, 2.6, 5.7)], col, true);
+}
+function lamp(x, z, dx, dz) {
+  // Mast, Arm Richtung Straße, Leuchte
+  const ex = x + dx * 2.8, ez = z + dz * 2.8;
+  addProp(x + dx, z + dz, 3, [
+    boxW(x - 0.18, 0, z - 0.18, x + 0.18, 9, z + 0.18, '#4a4f55'),
+    boxW(Math.min(x, ex) - 0.1, 8.6, Math.min(z, ez) - 0.1, Math.max(x, ex) + 0.1, 8.85, Math.max(z, ez) + 0.1, '#4a4f55'),
+    boxW(ex - 0.5, 8.15, ez - 0.5, ex + 0.5, 8.75, ez + 0.5, '#3a3f45', true),
+    Object.assign(boxW(ex - 0.32, 8.05, ez - 0.32, ex + 0.32, 8.15, ez + 0.32, '#fff2c0', true), { glow: true }),
+  ]);
+  posts.push({ x, z, r: 0.35 });
+  const ox = SH[0] * 9, oz = SH[1] * 9;
+  shadows.push({ pts: hull([[x - 0.2, z - 0.2], [x + 0.2, z + 0.2], [x + ox - 0.2, z + oz - 0.2], [x + ox + 0.2, z + oz + 0.2]]), x: x + ox / 2, z: z + oz / 2, r: 6 });
+}
+// Ampel an einer Kreuzungsecke; sx, sz zeigen zur Kreuzungsmitte.
+function trafficLight(i, j, sx, sz) {
+  const x = i * P - sx * (HALF + 1.4), z = j * P - sz * (HALF + 1.4);
+  const parts = [boxW(x - 0.2, 0, z - 0.2, x + 0.2, 6, z + 0.2, '#3d4247'), boxW(x - 0.55, 6, z - 0.55, x + 0.55, 8.9, z + 0.55, '#24272b')];
+  const offs = (i * 3 + j * 5) % 10;
+  const sig = (ax, k) => () => {
+    // 10 s Zyklus: erst Nord-Süd grün, dann Ost-West
+    const t = (time + offs) % 10, ns = t < 4 ? 2 : t < 5 ? 1 : 0, ew = t >= 5 && t < 9 ? 2 : t >= 9 ? 1 : 0;
+    const on = (ax === 'z' ? ns : ew) === k;
+    return on ? ['#ff3b30', '#ffcc00', '#34e05a'][2 - k] : ['#4a1512', '#4a3d10', '#123a1c'][2 - k];
+  };
+  for (let k = 0; k < 3; k++) {
+    const y = 6.4 + (2 - k) * 0.8;
+    // Linse für Verkehr in x-Richtung (Fläche zeigt zur Kreuzung in x)
+    const lx = x + sx * 0.55;
+    parts.push(Object.assign(boxW(Math.min(lx, lx + sx * 0.15), y, z - 0.25, Math.max(lx, lx + sx * 0.15), y + 0.5, z + 0.25, '#000'), { colorFn: sig('x', k), glow: true }));
+    const lz = z + sz * 0.55;
+    parts.push(Object.assign(boxW(x - 0.25, y, Math.min(lz, lz + sz * 0.15), x + 0.25, y + 0.5, Math.max(lz, lz + sz * 0.15), '#000'), { colorFn: sig('z', k), glow: true }));
+  }
+  addProp(x, z, 2, parts);
+  posts.push({ x, z, r: 0.4 });
+}
+function buildCity() {
+  seed = 7;
+  for (let bx = 0; bx < N; bx++) for (let bz = 0; bz < N; bz++) {
+    const x0 = bx * P + HALF, z0 = bz * P + HALF, x1 = x0 + P - ROAD, z1 = z0 + P - ROAD;
+    let kind = 'city';
+    if (bx === STATION.bx && bz === STATION.bz) kind = 'station';
+    else if ((bx === 1 && bz === 5) || (bx === 5 && bz === 1) || (bx === 6 && bz === 6)) kind = 'park';
+    else if ((bx + bz * 3) % 7 === 2) kind = 'plaza';
+    blockKind.push({ bx, bz, kind });
+    groundParts.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, part: boxW(x0, 0, z0, x1, 0.35, z1, '#bdb8ae') });
+    const s = 5, ix0 = x0 + s, iz0 = z0 + s, ix1 = x1 - s, iz1 = z1 - s, mx = (ix0 + ix1) / 2, mz = (iz0 + iz1) / 2;
+    // Laternen auf dem Bürgersteig
+    for (const t of [0.3, 0.7]) {
+      lamp(x0 + (x1 - x0) * t, z0 + 1.2, 0, -1); lamp(x0 + (x1 - x0) * t, z1 - 1.2, 0, 1);
+      lamp(x0 + 1.2, z0 + (z1 - z0) * t, -1, 0); lamp(x1 - 1.2, z0 + (z1 - z0) * t, 1, 0);
+    }
+    if (kind === 'park') {
+      flats.push({ x0: ix0 - 3, z0: iz0 - 3, x1: ix1 + 3, z1: iz1 + 3, y: 0.37, color: '#6aa84f' });
+      flats.push({ x0: mx - 2, z0: iz0 - 3, x1: mx + 2, z1: iz1 + 3, y: 0.38, color: '#d8c9a8' });
+      flats.push({ x0: ix0 - 3, z0: mz - 2, x1: ix1 + 3, z1: mz + 2, y: 0.38, color: '#d8c9a8' });
+      groundParts.push({ x: mx, z: mz, part: ringPart(mx, mz, [[0.3, 15], [0.9, 15]], 12, '#a8a090') });
+      flats.push({ poly: ring2(mx, mz, 14, 12), y: 0.85, color: '#4f8fc0' });
+      solids.push({ x0: mx - 13, z0: mz - 13, x1: mx + 13, z1: mz + 13, y1: 1 });
+      for (let i = 0; i < 12; i++) {
+        const tx = ix0 + 4 + rnd() * (ix1 - ix0 - 8), tz = iz0 + 4 + rnd() * (iz1 - iz0 - 8);
+        if (Math.hypot(tx - mx, tz - mz) < 21 || Math.abs(tx - mx) < 5 || Math.abs(tz - mz) < 5) continue;
+        addTree(tx, tz, 1.15);
+      }
+    } else if (kind === 'station') {
+      flats.push({ x0: ix0, z0: iz0 - 4, x1: ix1, z1: iz0 + 15, y: 0.37, color: '#6b6e73' });
+      for (let k = -3; k <= 3; k++) flats.push({ x0: mx + k * 7 - 0.2, z0: iz0 + 2, x1: mx + k * 7 + 0.2, z1: iz0 + 11, y: 0.38, color: '#e8e8e8' });
+      const st = addBuilding(ix0 + 6, iz0 + 16, ix1 - 6, iz1 - 4, 24, { color: '#e9edf2', glass: 'blue', cornice: '#1f4fd1', noRoof: true });
+      st.after.push(Object.assign(boxW(mx - 12, 9, iz0 + 15.3, mx + 12, 12.4, iz0 + 16, '#1f4fd1'), { side: 0 }));
+      st.after.push(Object.assign(boxW(mx - 7, 6.2, iz0 + 10.5, mx + 7, 6.8, iz0 + 16, '#f4f6f8', true), { side: 0 }));
+      st.after.push(Object.assign(boxW(mx - 6.6, 0, iz0 + 10.8, mx - 6, 6.2, iz0 + 11.4, '#cfd6dc'), { side: 0 }));
+      st.after.push(Object.assign(boxW(mx + 6, 0, iz0 + 10.8, mx + 6.6, 6.2, iz0 + 11.4, '#cfd6dc'), { side: 0 }));
+      st.labels = [{ tl: [mx - 11, 12.2, iz0 + 15.25], tr: [mx + 11, 12.2, iz0 + 15.25], bl: [mx - 11, 9.2, iz0 + 15.25], n: [0, 0, -1], text: 'POLIZEI', color: '#ffffff', side: 0 }];
+      st.station = true;
+      for (const k of [-2, 2]) {
+        const car = { x: mx + k * 7 + (k > 0 ? -3.5 : 3.5), z: iz0 + 6, a: 0, steer: 0, roll: 0, type: 'police', siren: false };
+        const cp = carParts(car, true);
+        addProp(car.x, car.z, 5, [...cp.far, ...cp.body, ...cp.near], cp.labels);
+        solids.push({ x0: car.x - 2.2, z0: car.z - 4.6, x1: car.x + 2.2, z1: car.z + 4.6, y1: 4 });
+        boxShadow(car.x - 2.2, car.z - 4.6, car.x + 2.2, car.z + 4.6, 2.5);
+      }
+      addTree(ix0 + 3, iz0 + 3); addTree(ix1 - 3, iz0 + 3);
+    } else if (kind === 'plaza') {
+      flats.push({ x0: ix0 - 3, z0: iz0 - 3, x1: ix1 + 3, z1: iz1 + 3, y: 0.37, color: '#d6ccb8' });
+      addProp(mx, mz, 11, [
+        ringPart(mx, mz, [[0.3, 10], [1.5, 10]], 16, '#c8c2b5'),
+        ringPart(mx, mz, [[1.5, 1.4], [5.5, 1.0]], 8, '#d8d2c5'),
+        ringPart(mx, mz, [[5.5, 1.2], [6.3, 3.2], [6.6, 3.2]], 12, '#d0c9bb'),
+        Object.assign(ringPart(mx, mz, [[6.6, 0.5], [8.4, 0.15]], 6, '#bfe3ff'), { glow: true }),
+        ringPart(mx, mz, [[1.45, 9.3], [1.52, 9.3]], 16, '#5a9fd0'),
+      ]);
+      solids.push({ x0: mx - 9.5, z0: mz - 9.5, x1: mx + 9.5, z1: mz + 9.5, y1: 1.5 });
+      addTree(ix0 + 6, iz0 + 6); addTree(ix1 - 6, iz0 + 6); addTree(ix0 + 6, iz1 - 6); addTree(ix1 - 6, iz1 - 6);
+    } else {
+      const gap = 3;
+      const lots = [[ix0, iz0, mx - gap, mz - gap, [true, false, false, true]], [mx + gap, iz0, ix1, mz - gap, [true, true, false, false]],
+        [ix0, mz + gap, mx - gap, iz1, [false, false, true, true]], [mx + gap, mz + gap, ix1, iz1, [false, true, true, false]]];
+      const central = Math.abs(bx - 3.5) + Math.abs(bz - 3.5) < 3;
+      for (const [a, b, c, d, outer] of lots) {
+        if (rnd() < 0.1) { flats.push({ x0: a, z0: b, x1: c, z1: d, y: 0.37, color: '#6aa84f' }); addTree((a + c) / 2, (b + d) / 2, 1.1); continue; }
+        const h = 14 + Math.floor(rnd() * 5) * 6 + (central ? 24 + Math.floor(rnd() * 3) * 8 : 0);
+        addBuilding(a, b, c, d, h, { shop: outer.map(o => o && h < 52 && rnd() < 0.75) });
+      }
+    }
+  }
+  // Ampeln an den inneren Kreuzungen
+  for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) { trafficLight(i, j, 1, 1); trafficLight(i, j, -1, -1); }
+  // Mauer um die Stadt
+  const m = -HALF - 4, M = CITY + HALF + 4, wc = '#9a958b';
+  const wall = (x0, z0, x1, z1) => { buildings.push({ x0, z0, x1, z1, y0: 0, y1: 4, color: wc, base: darken(wc, 0.2), wall: true, before: [], after: [boxW(x0 - 0.3, 3.6, z0 - 0.3, x1 + 0.3, 4.4, z1 + 0.3, '#b5b0a6', true)], shop: [] }); solids.push({ x0, z0, x1, z1, y1: 4 }); boxShadow(x0, z0, x1, z1, 4); };
+  wall(m - 4, m - 4, M + 4, m); wall(m - 4, M, M + 4, M + 4); wall(m - 4, m, m, M); wall(M, m, M + 4, M);
+}
+function ring2(cx, cz, r, n) { const p = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; p.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } return p; }
+
+// ── Autos bauen ─────────────────────────────────────────────────────
+function carParts(c, police) {
+  const type = police ? 'police' : c.type;
+  const ca = Math.cos(c.a), sa = Math.sin(c.a);
+  const Wp = (u, y, v) => [c.x + u * ca + v * sa, y, c.z - u * sa + v * ca];
+  const hex = (u0, u1, v0, v1, y0, t0, t1, w0, w1, y1, color, extra) =>
+    Object.assign(hexPart([Wp(u0, y0, v0), Wp(u1, y0, v0), Wp(u1, y0, v1), Wp(u0, y0, v1), Wp(t0, y1, w0), Wp(t1, y1, w0), Wp(t1, y1, w1), Wp(t0, y1, w1)], color), extra || {});
+  const box = (u0, u1, y0, y1, v0, v1, color, extra) => hex(u0, u1, v0, v1, y0, u0, u1, v0, v1, y1, color, extra);
+  const body = [], near = [], far = [], labels = [];
+  // Auf welcher Seite steht die Kamera?
+  const camU = (cam.x - c.x) * ca - (cam.z - c.z) * sa, camSide = camU >= 0 ? 1 : -1;
+  // Nur wenn die Kamera seitlich neben dem Auto ist, liegen die nahen Räder vor der Karosserie.
+  const besideCar = Math.abs(camU) > 2.4;
+  const L = type === 'van' ? 5 : type === 'sports' ? 4.5 : 4.6;
+  function wheel(su, vc, front) {
+    const r = 0.95, yc = 0.95, n = 8, s = front ? -(c.steer || 0) * 0.45 : 0, uc = su * 1.95;
+    const ring = (u) => { const out = []; for (let i = 0; i < n; i++) { const t = (c.roll || 0) + i / n * 2 * Math.PI, dv = Math.cos(t) * r, du = u - uc; out.push(Wp(uc + du * Math.cos(s) + dv * Math.sin(s), yc + Math.sin(t) * r, vc - du * Math.sin(s) + dv * Math.cos(s))); } return out; };
+    const tire = { v: [...ring(su * 1.6), ...ring(su * 2.4)], f: [], color: '#1c1c1e' };
+    for (let i = 0; i < n; i++) tire.f.push([i, (i + 1) % n, n + (i + 1) % n, n + i]);
+    tire.f.push([...Array(n).keys()], [...Array(n).keys()].map(i => n + i));
+    const hubR = 0.5, hub = { v: [], f: [], color: '#c3c8ce', shine: 1.1 };
+    for (const u of [su * 2.4, su * 2.48]) for (let i = 0; i < 6; i++) { const t = (c.roll || 0) + i / 6 * 2 * Math.PI, dv = Math.cos(t) * hubR, du = u - uc; hub.v.push(Wp(uc + du * Math.cos(s) + dv * Math.sin(s), yc + Math.sin(t) * hubR, vc - du * Math.sin(s) + dv * Math.cos(s))); }
+    for (let i = 0; i < 6; i++) hub.f.push([i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i]);
+    hub.f.push([0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]);
+    (su === camSide && besideCar ? near : far).push(tire, hub);
+  }
+  const wb = type === 'van' ? 3.3 : 3.0;
+  wheel(1, wb, true); wheel(-1, wb, true); wheel(1, -wb, false); wheel(-1, -wb, false);
+  const glass = '#26364c', braking = c.braking;
+  if (type === 'van') {
+    body.push(box(-2.3, 2.3, 0.55, 2.2, -L, L, c.color));
+    body.push(hex(-2.25, 2.25, 2.6, L - 0.2, 2.2, -2.1, 2.1, 2.6, 3.2, 5.0, glass, { shine: 1.2 }));
+    body.push(box(-2.3, 2.3, 2.2, 5.6, -L, 2.6, c.color));
+    body.push(box(-2.2, 2.2, 5.0, 5.6, 2.6, 3.2, c.color));
+  } else if (type === 'sports') {
+    body.push(box(-2.3, 2.3, 0.45, 1.35, -L, L, '#b3121c'));
+    body.push(hex(-2.3, 2.3, -L, L, 1.35, -2.15, 2.15, -L + 0.3, L - 0.6, 1.95, '#1d1f24'));
+    body.push(hex(-1.95, 1.95, -2.2, 1.3, 1.95, -1.6, 1.6, -1.6, -0.1, 3.1, glass, { shine: 1.2 }));
+    body.push(hex(-1.62, 1.62, -1.65, -0.05, 3.1, -1.55, 1.55, -1.55, -0.15, 3.25, '#1d1f24'));
+    // Beutesack
+    const bag = Wp(0, 0, -0.8);
+    body.push(ringPart(bag[0], bag[2], [[3.25, 1.1], [4.2, 1.3], [5.1, 0.45]], 6, '#b08850'));
+  } else {
+    const lowCol = type === 'police' ? '#1f4fd1' : type === 'taxi' ? '#f2c200' : c.color;
+    const upCol = type === 'police' ? '#f4f6f8' : type === 'taxi' ? '#f2c200' : c.color;
+    body.push(box(-2.2, 2.2, 0.55, 1.75, -L + 0.1, L - 0.1, lowCol));
+    body.push(hex(-2.2, 2.2, -L + 0.1, L - 0.1, 1.75, -2.05, 2.05, -L + 0.35, L - 0.45, 2.5, upCol));
+    body.push(hex(-2.0, 2.0, -2.6, 1.5, 2.5, -1.7, 1.7, -1.9, 0.2, 3.95, glass, { shine: 1.2 }));
+    body.push(hex(-1.72, 1.72, -1.95, 0.25, 3.95, -1.62, 1.62, -1.85, 0.15, 4.15, upCol));
+    if (type === 'taxi') body.push(box(-0.7, 0.7, 4.15, 4.75, -1.1, -0.6, '#fff7c0', { glow: true }));
+    if (type === 'police') {
+      const on = c.siren !== false, blink = Math.floor(time * 6) % 2 === 0;
+      body.push(box(-1.4, 1.4, 4.15, 4.35, -1.15, -0.45, '#2b2f36'));
+      body.push(box(-1.35, -0.05, 4.35, 4.85, -1.1, -0.5, on && blink ? '#6fb6ff' : '#1d3f8c', on && blink ? { glow: true } : null));
+      body.push(box(0.05, 1.35, 4.35, 4.85, -1.1, -0.5, on && !blink ? '#ff6060' : '#7a1c1c', on && !blink ? { glow: true } : null));
+      const rn = [ca, 0, -sa], bn = [-sa, 0, -ca];
+      labels.push({ tl: Wp(2.21, 1.62, -1.9), tr: Wp(2.21, 1.62, 1.9), bl: Wp(2.21, 0.88, -1.9), n: rn, text: 'POLIZEI', color: '#ffffff' });
+      labels.push({ tl: Wp(-2.21, 1.62, 1.9), tr: Wp(-2.21, 1.62, -1.9), bl: Wp(-2.21, 0.88, 1.9), n: [-ca, 0, sa], text: 'POLIZEI', color: '#ffffff' });
+      labels.push({ tl: Wp(-1.6, 1.72, -L), tr: Wp(1.6, 1.72, -L), bl: Wp(-1.6, 1.18, -L), n: bn, text: 'POLIZEI', color: '#ffffff' });
+    }
+  }
+  // Stoßstangen, Lichter
+  const yB = type === 'sports' ? 0.45 : 0.55;
+  body.push(box(-2.15, 2.15, yB - 0.05, yB + 0.55, L - 0.15, L + 0.25, '#2b2b2e'));
+  body.push(box(-2.15, 2.15, yB - 0.05, yB + 0.55, -L - 0.25, -L + 0.15, '#2b2b2e'));
+  const yl = type === 'sports' ? 1.0 : type === 'van' ? 1.5 : 1.3;
+  for (const su of [1, -1]) {
+    body.push(box(Math.min(su * 1.1, su * 2.0), Math.max(su * 1.1, su * 2.0), yl, yl + 0.4, L - 0.12, L + 0.06, '#fff6d0', { glow: true }));
+    body.push(box(Math.min(su * 1.2, su * 2.05), Math.max(su * 1.2, su * 2.05), yl, yl + 0.4, -L - 0.06, -L + 0.12, braking ? '#ff2a2a' : '#a3141c', braking ? { glow: true } : null));
+  }
+  return { body, near, far, labels };
+}
+
+// ── Spielstand ──────────────────────────────────────────────────────
+const SAVE_KEY = 'policeacademy';
+let save = { caught: 0, best: 0 };
+try { save = Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); } catch (e) {}
+const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
+const RANKS = [[0, 'Polizeischüler'], [3, 'Polizist'], [8, 'Wachtmeister'], [15, 'Kommissar'], [25, 'Hauptkommissar'], [40, 'Polizeichef']];
+const rank = n => RANKS.filter(r => n >= r[0]).pop()[1];
+const nextRank = n => RANKS.find(r => r[0] > n);
+
+const player = { x: 0, z: 0, a: 0, v: 0, steer: 0, roll: 0, siren: true, bumpT: 0, type: 'police', braking: false };
+const walker = { x: 0, z: 0, a: 0, v: 0, phase: 0 };
+let onFoot = false;
+const me = () => onFoot ? walker : player;
+let cars = [], crook = null, state = 'title', msg = null, chaseTime = 0, caughtTimer = 0, round = 0, time = 0, camYaw = 0, catchHold = 0;
+let cam = { x: 0, y: 6, z: 0, yaw: 0, pitch: 0.12, F: 400, cx: 0, cy: 0, sy: 0, cyw: 1, sp: 0, cp: 1 };
+buildCity();
+
+// ── Autos fahren ────────────────────────────────────────────────────
+const CRIMES = [
+  ['💰', 'Bankraub!', 'Ein Gauner hat die Bank ausgeraubt.'],
+  ['🍩', 'Donut-Dieb!', 'Jemand hat alle Donuts vom Bäcker geklaut.'],
+  ['💎', 'Juwelen weg!', 'Der Diamant aus dem Schmuckladen ist verschwunden.'],
+  ['🚗', 'Autodieb!', 'Ein Auto wurde gestohlen.'],
+  ['🐶', 'Hundeklau!', 'Jemand hat den Hund vom Bürgermeister mitgenommen.'],
+  ['🍦', 'Eis-Räuber!', 'Der Eiswagen wurde leergeräumt.'],
+];
+const node = (i, j) => ({ i, j });
+const nodePos = n => ({ x: n.i * P, z: n.j * P });
+function makeAI(color, speed, isCrook, type) {
+  const from = node(Math.floor(rnd() * (N + 1)), Math.floor(rnd() * (N + 1)));
+  const c = { from, to: null, t: 0, speed, color, crook: isCrook, x: 0, z: 0, a: 0, stopped: false, vis: 0, roll: 0, steer: 0, type: type || 'sedan' };
+  c.to = nextNode(c, null);
+  placeAI(c);
+  c.a = c.dir;
+  return c;
+}
+function neighbours(n) {
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([di, dj]) => node(n.i + di, n.j + dj)).filter(m => m.i >= 0 && m.j >= 0 && m.i <= N && m.j <= N);
+}
+function nextNode(c, prev) {
+  let opts = neighbours(c.from).filter(m => !prev || m.i !== prev.i || m.j !== prev.j);
+  if (!opts.length) opts = neighbours(c.from);
+  if (c.crook) {
+    // Gauner fahren meistens weg von dir
+    opts.sort((p, q) => {
+      const pp = nodePos(p), qp = nodePos(q);
+      return Math.hypot(qp.x - player.x, qp.z - player.z) - Math.hypot(pp.x - player.x, pp.z - player.z);
+    });
+    return Math.random() < 0.5 ? opts[0] : pick(opts);
+  }
+  return pick(opts);
+}
+function placeAI(c) {
+  const a = nodePos(c.from), b = nodePos(c.to);
+  const dx = Math.sign(b.x - a.x), dz = Math.sign(b.z - a.z);
+  c.dir = Math.atan2(dx, dz);
+  // rechte Fahrspur
+  const lane = 5.5;
+  c.x = a.x + (b.x - a.x) * c.t + dz * lane;
+  c.z = a.z + (b.z - a.z) * c.t - dx * lane;
+}
+function stepAI(c, dt) {
+  if (c.stopped) return;
+  let sp = c.speed;
+  if (!c.crook) {
+    // nicht ins Polizeiauto hineinfahren
+    const fx = Math.sin(c.a), fz = Math.cos(c.a);
+    for (const o of onFoot ? [player, walker] : [player]) {
+      const dx = o.x - c.x, dz = o.z - c.z, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+      if (ahead > 0 && ahead < 16 && side < 5) sp *= clamp((ahead - 7) / 9, 0, 1);
+    }
+  }
+  c.t += sp * dt / P;
+  while (c.t >= 1) {
+    c.t -= 1;
+    const prev = c.from; c.from = c.to; c.to = nextNode(c, prev);
+  }
+  placeAI(c);
+  const turn = angDiff(c.a, c.dir);
+  c.a += turn * Math.min(1, dt * 8);
+  c.steer = clamp(-turn * 2, -1, 1);
+  c.roll += sp * dt / 0.95;
+  c.vis = sp;
+}
+
+function startGame() {
+  startLoops();
+  const sx = STATION.bx * P + P / 2, sz = STATION.bz * P;
+  Object.assign(player, { x: sx, z: sz + 5.5, a: -Math.PI / 2, v: 0, steer: 0, siren: true });
+  camYaw = player.a;
+  onFoot = false;
+  cars = [];
+  const civ = [['sedan', '#c0392b'], ['sedan', '#ecf0f1'], ['sedan', '#2c3e50'], ['sedan', '#7f8c8d'], ['sedan', '#2e86c1'], ['taxi', '#f2c200'], ['taxi', '#f2c200'], ['van', '#ecf0f1'], ['van', '#d35400'], ['sedan', '#196f3d'], ['sedan', '#a6acaf'], ['van', '#5d6d7e']];
+  for (const [type, col] of civ) cars.push(makeAI(col, 15 + rnd() * 5, false, type));
+  round = 0;
+  state = 'play';
+  newCrime();
+}
+function newCrime() {
+  const crime = CRIMES[round % CRIMES.length];
+  let c, tries = 0;
+  do { c = makeAI('#1d1f24', 0, true, 'sports'); tries++; } while (Math.hypot(c.x - player.x, c.z - player.z) < 260 && tries < 40);
+  c.speed = Math.min(16 + round, 26);
+  c.crime = crime;
+  crook = c;
+  chaseTime = 0; catchHold = 0;
+  msg = { icon: crime[0], title: crime[1], text: crime[2] + ' Fang ihn!', t: 4 };
+  SFX.alarm();
+}
+
+// ── Steuerung ───────────────────────────────────────────────────────
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyH' && state === 'play') { player.siren = !player.siren; SFX.click(); }
+  if ((e.code === 'KeyE' || e.code === 'KeyF') && state === 'play') toggleDoor();
+  if ((e.code === 'Enter' || e.code === 'Space') && state === 'title') startGame();
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+const touches = new Map();
+const hit = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+function padButtons() {
+  const w = W(), h = H(), s = clamp(Math.min(w, h) * 0.2, 64, 104), m = 14, bot = h - s - m - 6;
+  return {
+    left: { x: m, y: bot, w: s, h: s, label: '◀' },
+    right: { x: m + s + 12, y: bot, w: s, h: s, label: '▶' },
+    brake: { x: w - m - 2 * s - 12, y: bot, w: s, h: s, label: 'BREMSE' },
+    gas: { x: w - m - s, y: bot - s * 0.25, w: s, h: s * 1.25, label: 'GAS' },
+    siren: { x: w - m - 60, y: 12, w: 60, h: 44, label: '🚨' },
+    door: { x: w / 2 - 80, y: h - (touchUI ? clamp(Math.min(w, h) * 0.2, 64, 104) + 80 : 110), w: 160, h: 48 },
+  };
+}
+const startButton = () => { const w = W(), h = H(), bw = Math.min(w * 0.7, 340), bh = Math.min(h * 0.12, 64); return { x: w / 2 - bw / 2, y: h * 0.7, w: bw, h: bh }; };
+function held(name) {
+  for (const t of touches.values()) if (t === name) return true;
+  return false;
+}
+canvas.addEventListener('pointerdown', e => {
+  audio();
+  const x = e.clientX, y = e.clientY;
+  if (state === 'title') { if (hit(startButton(), x, y)) { SFX.click(); startGame(); } return; }
+  const pb = padButtons();
+  if (hit(pb.siren, x, y)) { player.siren = !player.siren; SFX.click(); return; }
+  if (doorShown() && hit(pb.door, x, y)) { toggleDoor(); return; }
+  for (const k of ['left', 'right', 'brake', 'gas']) if (hit(pb[k], x, y)) { touches.set(e.pointerId, k); return; }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return;
+  const pb = padButtons();
+  for (const k of ['left', 'right', 'brake', 'gas']) if (hit(pb[k], e.clientX, e.clientY)) { touches.set(e.pointerId, k); return; }
+});
+const lift = e => touches.delete(e.pointerId);
+canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+
+// ── Spielablauf ─────────────────────────────────────────────────────
+const MAXV = 46, CAR_R = 2.6;
+function inputs() {
+  const left = keys.ArrowLeft || keys.KeyA || held('left');
+  const right = keys.ArrowRight || keys.KeyD || held('right');
+  const gas = keys.ArrowUp || keys.KeyW || held('gas');
+  const brake = keys.ArrowDown || keys.KeyS || keys.Space || held('brake');
+  return { steer: (left ? 1 : 0) - (right ? 1 : 0), gas, brake };
+}
+function collide(o, r) {
+  let hitAny = false;
+  for (const b of solids) {
+    const cx = clamp(o.x, b.x0, b.x1), cz = clamp(o.z, b.z0, b.z1);
+    const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz);
+    if (d < r) {
+      if (d > 0.001) { o.x = cx + dx / d * r; o.z = cz + dz / d * r; }
+      else o.z = b.z0 - r;
+      hitAny = true;
+    }
+  }
+  for (const t of posts) {
+    const dx = o.x - t.x, dz = o.z - t.z, d = Math.hypot(dx, dz);
+    if (d < r + t.r && d > 0.001) { o.x = t.x + dx / d * (r + t.r); o.z = t.z + dz / d * (r + t.r); hitAny = true; }
+  }
+  return hitAny;
+}
+function update(dt) {
+  time += dt;
+  if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
+  if (state !== 'play') return;
+  const inp = onFoot ? { steer: 0, gas: false, brake: false } : inputs();
+  if (onFoot) walk(dt, inputs());
+  // Fahren
+  if (inp.gas) player.v += (player.v < 0 ? 60 : 26) * dt;
+  else if (inp.brake) player.v -= (player.v > 0 ? 55 : 16) * dt;
+  else player.v -= Math.sign(player.v) * Math.min(Math.abs(player.v), 9 * dt);
+  player.v = clamp(player.v, -14, MAXV);
+  player.braking = !onFoot && inp.brake && player.v > 0.5;
+  player.steer += (inp.steer - player.steer) * Math.min(1, dt * 10);
+  const grip = clamp(Math.abs(player.v) / 10, 0, 1) * (1 - Math.abs(player.v) / MAXV * 0.45);
+  player.a -= player.steer * 1.9 * grip * Math.sign(player.v || 1) * dt;
+  player.x += Math.sin(player.a) * player.v * dt;
+  player.z += Math.cos(player.a) * player.v * dt;
+  player.roll += player.v * dt / 0.95;
+  player.bumpT -= dt;
+  if (collide(player, CAR_R)) {
+    if (Math.abs(player.v) > 8 && player.bumpT <= 0) { SFX.bump(); player.bumpT = 0.4; }
+    player.v *= 0.6;
+  }
+  // andere Autos
+  for (const c of cars) {
+    stepAI(c, dt);
+    const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz);
+    if (d < 5 && d > 0.001) {
+      player.x = c.x + dx / d * 5; player.z = c.z + dz / d * 5;
+      if (Math.abs(player.v) > 8 && player.bumpT <= 0) { SFX.bump(); player.bumpT = 0.4; }
+      player.v *= 0.5;
+    }
+  }
+  // Gauner
+  if (crook) {
+    chaseTime += dt;
+    if (!crook.stopped) {
+      const d = Math.hypot(crook.x - me().x, crook.z - me().z);
+      // Mit Sirene bekommt der Gauner Angst und fährt Schlangenlinien: dann ist er etwas langsamer.
+      crook.speed = Math.min(16 + round, 26) * (player.siren && d < 60 ? 0.85 : 1);
+      stepAI(crook, dt);
+      if (d < 9) catchHold += dt; else catchHold = Math.max(0, catchHold - dt * 0.5);
+      if (d < 6 || catchHold > 0.4) arrest();
+    } else {
+      caughtTimer -= dt;
+      if (caughtTimer <= 0) { round++; newCrime(); }
+    }
+  }
+  sounds(dt);
+}
+function arrest() {
+  crook.stopped = true; caughtTimer = 3.5;
+  save.caught++; store();
+  const before = rank(save.caught - 1), now = rank(save.caught);
+  msg = before !== now
+    ? { icon: '🎖️', title: 'Befördert!', text: `Du bist jetzt ${now}!`, t: 3.4 }
+    : { icon: '🚔', title: 'Festgenommen!', text: `Super gemacht! Das war Gauner Nr. ${save.caught}.`, t: 3.4 };
+  SFX.caught();
+}
+let sirenPhase = 0;
+function sounds(dt) {
+  if (!sirenOsc) return;
+  const t = ac.currentTime;
+  sirenPhase += dt;
+  const hi = Math.floor(sirenPhase / 0.45) % 2 === 0;
+  sirenGain.gain.setTargetAtTime(player.siren && state === 'play' ? 0.035 : 0, t, 0.05);
+  sirenOsc.frequency.setTargetAtTime(hi ? 950 : 700, t, 0.01);
+  engGain.gain.setTargetAtTime(state === 'play' && !onFoot ? 0.05 : 0, t, 0.1);
+  engOsc.frequency.setTargetAtTime(45 + Math.abs(player.v) * 2.6, t, 0.08);
+}
+
+// ── Zu Fuß ─────────────────────────────────────────────────────────
+const WALK_R = 1.1;
+const doorShown = () => state === 'play' && (!onFoot ? Math.abs(player.v) < 6 : Math.hypot(walker.x - player.x, walker.z - player.z) < 9);
+function toggleDoor() {
+  if (!doorShown()) return;
+  SFX.click();
+  if (!onFoot) {
+    // Fahrertür ist links
+    const ca = Math.cos(player.a), sa = Math.sin(player.a);
+    Object.assign(walker, { x: player.x - ca * 3.6, z: player.z + sa * 3.6, a: player.a, v: 0, phase: 0 });
+    collide(walker, WALK_R);
+    player.v = 0; onFoot = true;
+  } else {
+    onFoot = false; camYaw = player.a;
+  }
+}
+function walk(dt, inp) {
+  const target = inp.gas ? 13 : inp.brake ? -5 : 0;
+  walker.v += clamp(target - walker.v, -40 * dt, 40 * dt);
+  walker.a -= inp.steer * 2.6 * dt;
+  walker.x += Math.sin(walker.a) * walker.v * dt;
+  walker.z += Math.cos(walker.a) * walker.v * dt;
+  walker.phase += walker.v * dt * 0.9;
+  collide(walker, WALK_R);
+  // nicht durch das eigene Auto und andere Autos laufen
+  for (const c of [player, ...cars, ...(crook ? [crook] : [])]) {
+    const dx = walker.x - c.x, dz = walker.z - c.z, d = Math.hypot(dx, dz);
+    if (d < 4 && d > 0.001) { walker.x = c.x + dx / d * 4; walker.z = c.z + dz / d * 4; }
+  }
+}
+// Polizist aus Quadern; Arme und Beine schwingen beim Laufen.
+function personParts(p) {
+  const ca = Math.cos(p.a), sa = Math.sin(p.a);
+  const Wp = (u, y, v) => [p.x + u * ca + v * sa, y, p.z - u * sa + v * ca];
+  const limb = (u0, u1, y0, y1, v0, v1, py, ang, color) => {
+    const r = (u, y, v) => { const dy = y - py, cs = Math.cos(ang), sn = Math.sin(ang); return Wp(u, py + dy * cs - v * sn, dy * sn + v * cs); };
+    return hexPart([r(u0, y0, v0), r(u1, y0, v0), r(u1, y0, v1), r(u0, y0, v1), r(u0, y1, v0), r(u1, y1, v0), r(u1, y1, v1), r(u0, y1, v1)], color, true);
+  };
+  const sw = Math.sin(p.phase) * clamp(Math.abs(p.v) / 8, 0, 1) * 0.6;
+  return [
+    limb(-0.65, -0.1, 0, 2.4, -0.3, 0.3, 2.4, sw, '#1d2b4f'),
+    limb(0.1, 0.65, 0, 2.4, -0.3, 0.3, 2.4, -sw, '#1d2b4f'),
+    limb(-0.75, 0.75, 2.4, 2.65, -0.42, 0.42, 0, 0, '#141414'),
+    limb(-0.75, 0.75, 2.65, 4.0, -0.4, 0.4, 0, 0, '#3a5fb0'),
+    limb(-1.1, -0.75, 2.5, 3.95, -0.25, 0.25, 3.95, -sw, '#3a5fb0'),
+    limb(0.75, 1.1, 2.5, 3.95, -0.25, 0.25, 3.95, sw, '#3a5fb0'),
+    limb(-0.38, 0.38, 4.0, 4.78, -0.38, 0.38, 0, 0, '#f1c7a5'),
+    limb(-0.45, 0.45, 4.75, 5.15, -0.45, 0.45, 0, 0, '#1d2b4f'),
+    limb(-0.42, 0.42, 4.75, 4.86, 0.45, 0.85, 0, 0, '#141c33'),
+  ];
+}
+
+// ── 3D-Zeichnen ─────────────────────────────────────────────────────
+const NEAR = 0.6;
+function insideSolid(x, z, y) {
+  for (const b of solids) if (x > b.x0 - 0.8 && x < b.x1 + 0.8 && z > b.z0 - 0.8 && z < b.z1 + 0.8 && y < (b.y1 || 99) + 0.5) return true;
+  return false;
+}
+function setupCam(dt, fixedBack) {
+  const f = fixedBack ? player : me();
+  camYaw += angDiff(camYaw, f.a) * Math.min(1, dt * (onFoot ? 6 : 4));
+  let back = fixedBack || (onFoot ? 9 : 15);
+  const up = onFoot ? 4.6 : 5.8;
+  // Kamera nicht in ein Haus schieben
+  if (!fixedBack) for (let k = 1; k <= 10; k++) {
+    const t = back * k / 10;
+    if (insideSolid(f.x - Math.sin(camYaw) * t, f.z - Math.cos(camYaw) * t, up)) { back = Math.max(3, t - 1.5); break; }
+  }
+  cam.x = f.x - Math.sin(camYaw) * back;
+  cam.z = f.z - Math.cos(camYaw) * back;
+  cam.y = up; cam.yaw = camYaw; cam.pitch = 0.12;
+  cam.F = Math.min(W() * 0.62, H() * 1.05);
+  cam.cx = W() / 2; cam.cy = H() * 0.45;
+  cam.sy = Math.sin(camYaw); cam.cyw = Math.cos(camYaw); cam.sp = Math.sin(cam.pitch); cam.cp = Math.cos(cam.pitch);
+}
+function toCam(x, y, z) {
+  const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+  const rx = dx * cam.cyw - dz * cam.sy;
+  const fz = dx * cam.sy + dz * cam.cyw;
+  return [rx, dy * cam.cp + fz * cam.sp, fz * cam.cp - dy * cam.sp];
+}
+const proj = p => [cam.cx + p[0] * cam.F / p[2], cam.cy - p[1] * cam.F / p[2]];
+function pathPoly(pts) {
+  // pts: Kamera-Koordinaten; vorne abschneiden, dann projizieren
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const ain = a[2] > NEAR, bin = b[2] > NEAR;
+    if (ain) out.push(a);
+    if (ain !== bin) {
+      const t = (NEAR - a[2]) / (b[2] - a[2]);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR]);
+    }
+  }
+  if (out.length < 3) return false;
+  for (let i = 0; i < out.length; i++) {
+    const p = out[i], sx = cam.cx + p[0] * cam.F / p[2], sy = cam.cy - p[1] * cam.F / p[2];
+    if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy);
+  }
+  ctx.closePath();
+  return true;
+}
+function drawPoly(pts, color) {
+  ctx.beginPath();
+  if (!pathPoly(pts)) return;
+  ctx.fillStyle = color; ctx.fill();
+}
+function quad(x0, z0, x1, z1, y, color) {
+  drawPoly([toCam(x0, y, z0), toCam(x1, y, z0), toCam(x1, y, z1), toCam(x0, y, z1)], color);
+}
+function inView(x, z, r) {
+  const dx = x - cam.x, dz = z - cam.z, f = dx * cam.sy + dz * cam.cyw;
+  if (f < -r) return false;
+  const side = Math.abs(dx * cam.cyw - dz * cam.sy);
+  return side < f * (W() / 2 / cam.F) * 1.15 + r;
+}
+const boxDist = b => Math.hypot(clamp(cam.x, b.x0, b.x1) - cam.x, clamp(cam.z, b.z0, b.z1) - cam.z);
+
+// Fassade mit Fenstern, Läden und Sockel
+function wallPoly(ax, az, bx, bz, y0, y1, color, out = 0, nx = 0, nz = 0) {
+  drawPoly([toCam(ax + nx * out, y0, az + nz * out), toCam(bx + nx * out, y0, bz + nz * out), toCam(bx + nx * out, y1, bz + nz * out), toCam(ax + nx * out, y1, az + nz * out)], color);
+}
+function drawBuilding(b, d) {
+  drawParts(b.before, d);
+  const sides = SIDES(b), faced = [];
+  for (let s = 0; s < 4; s++) {
+    const [ax, az, bx, bz, nx, nz] = sides[s];
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if (nx * (cam.x - mx) + nz * (cam.z - mz) <= 0) continue;
+    faced[s] = true;
+    const lit = litOf(nx, 0, nz), fd = Math.max(d, Math.hypot(mx - cam.x, mz - cam.z) - Math.hypot(bx - ax, bz - az) / 2);
+    wallPoly(ax, az, bx, bz, b.y0, b.y1, paint(b.color, lit, d));
+    if (b.wall) continue;
+    if (fd < 230) wallPoly(ax, az, bx, bz, 0, 1.3, paint(b.base, lit, d), 0.12, nx, nz);
+    facade(b, s, ax, az, bx, bz, nx, nz, lit, d, fd);
+  }
+  if (cam.y > b.y1) quad(b.x0, b.z0, b.x1, b.z1, b.y1, paint(darken(b.color, 0.15), 1, d));
+  const after = b.after.filter(p => p.side === undefined || faced[p.side]);
+  drawParts(after, d);
+  if (b.labels) for (const lb of b.labels) if (faced[lb.side]) drawLabel(lb, d);
+}
+function facade(b, s, ax, az, bx, bz, nx, nz, lit, d, fd) {
+  const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, o = 0.08;
+  const P3 = (t, y) => toCam(ax + ux * t + nx * o, y, az + uz * t + nz * o);
+  const cols = Math.floor((len - 2) / 6), pad = (len - cols * 6) / 2, ww = b.ww, wh = b.wh;
+  const pal = GLASS[b.glass], hi = GLASS_HI[b.glass], gl = 0.75 + 0.3 * lit;
+  const start = b.shop[s] ? 7.5 : 3;
+  if (cols < 1) return;
+  if (fd < Q.win) {
+    for (let y = start, r = 0; y + wh <= b.y1 - 1.8; y += 6, r++) for (let k = 0; k < cols; k++) {
+      const h = (b.idx * 73856093 ^ s * 19349663 ^ r * 83492791 ^ k * 2654435761) >>> 0;
+      const ci = h % 5, a = pad + k * 6 + (6 - ww) / 2, e = a + ww, top = y + wh;
+      const A = P3(a, y), B = P3(e, y), C = P3(e, top), D = P3(a, top);
+      drawPoly([A, B, C, D], paint(pal[ci], gl, d));
+      // Spiegelung oben links
+      drawPoly([D, P3(a + ww * 0.55, top), P3(a, top - wh * 0.6)], paint(hi[ci], gl, d));
+      if (fd < 90) drawPoly([P3(a - 0.2, y - 0.35), P3(e + 0.2, y - 0.35), P3(e + 0.2, y), P3(a - 0.2, y)], paint(lighten(b.color, 0.4), lit, d));
+    }
+  } else {
+    // weit weg: ein Fensterband pro Stockwerk
+    for (let y = start; y + wh <= b.y1 - 1.8; y += 6) {
+      const a = pad + (6 - ww) / 2, e = len - a;
+      drawPoly([P3(a, y), P3(e, y), P3(e, y + wh), P3(a, y + wh)], paint(pal[2], gl, d));
+    }
+  }
+  if (b.shop[s] && fd < 180) {
+    const n = Math.floor((len - 2) / 8), sp = (len - n * 8) / 2;
+    for (let k = 0; k < n; k++) {
+      const a = sp + k * 8 + 0.8, e = a + 6.4;
+      if (k === Math.floor(n / 2)) {
+        drawPoly([P3(a + 2, 0.35), P3(e - 2, 0.35), P3(e - 2, 4.6), P3(a + 2, 4.6)], paint('#4a3a2e', lit, d));
+        continue;
+      }
+      drawPoly([P3(a, 0.9), P3(e, 0.9), P3(e, 4.8), P3(a, 4.8)], paint('#3f5568', gl, d));
+      drawPoly([P3(a, 4.8), P3(a + 3.2, 4.8), P3(a, 2.4)], paint('#8fb0c8', gl, d));
+    }
+  }
+}
+
+// Himmel, Wolken, Berge
+const CLOUDS = [];
+for (let i = 0; i < 16; i++) { seed = 100 + i * 17; CLOUDS.push({ az: rnd() * Math.PI * 2, el: 0.06 + rnd() * 0.22, s: 0.6 + rnd() * 0.9, puffs: [...Array(5)].map(() => [rnd() * 2 - 1, rnd() * 0.4 - 0.2, 0.4 + rnd() * 0.5]) }); }
+const hillH = az => 0.022 + 0.012 * Math.sin(3 * az + 1) + 0.008 * Math.sin(7 * az + 2) + 0.005 * Math.sin(13 * az + 0.5);
+function drawSky() {
+  const w = W(), h = H();
+  const hy = cam.cy - cam.F * Math.tan(cam.pitch);
+  const sky = ctx.createLinearGradient(0, 0, 0, hy);
+  sky.addColorStop(0, '#3d82cc'); sky.addColorStop(0.7, '#8cbde3'); sky.addColorStop(1, '#c6dcea');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hy + 2);
+  // Wolken
+  for (const c of CLOUDS) {
+    const dx = Math.sin(c.az) * Math.cos(c.el), dy = Math.sin(c.el), dz = Math.cos(c.az) * Math.cos(c.el);
+    const p = toCam(cam.x + dx * 1000, cam.y + dy * 1000, cam.z + dz * 1000);
+    if (p[2] < 50) continue;
+    const [sx, sy] = proj(p), sc = cam.F / p[2] * 1000 * 0.06 * c.s;
+    if (sx < -sc * 3 || sx > w + sc * 3) continue;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (const [ox, oy, r] of c.puffs) { ctx.beginPath(); ctx.ellipse(sx + ox * sc * 1.6, sy + oy * sc, r * sc, r * sc * 0.55, 0, 0, 7); ctx.fill(); }
+  }
+  // Berge in der Ferne
+  ctx.beginPath(); ctx.moveTo(0, hy + 2);
+  for (let x = 0; x <= w + 8; x += 8) {
+    const az = cam.yaw + Math.atan((x - cam.cx) * cam.cp / cam.F);
+    ctx.lineTo(x, hy - hillH(az) * cam.F);
+  }
+  ctx.lineTo(w, hy + 2); ctx.closePath(); ctx.fillStyle = '#a9c3d4'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, hy + 2);
+  for (let x = 0; x <= w + 8; x += 8) {
+    const az = cam.yaw + Math.atan((x - cam.cx) * cam.cp / cam.F);
+    ctx.lineTo(x, hy - (hillH(az * 1.7 + 2) * 0.55) * cam.F);
+  }
+  ctx.lineTo(w, hy + 2); ctx.closePath(); ctx.fillStyle = '#9fb9a6'; ctx.fill();
+  const ground = ctx.createLinearGradient(0, hy, 0, h);
+  ground.addColorStop(0, '#b6cdb8'); ground.addColorStop(0.1, '#7fa865'); ground.addColorStop(1, '#5f8f4a');
+  ctx.fillStyle = ground; ctx.fillRect(0, hy, w, h - hy);
+  return hy;
+}
+// Straßenmarkierungen: a = entlang der Straße, b = quer dazu
+function roadMarks(vertical, line, j) {
+  const Q2 = (a0, b0, a1, b1, color) => vertical ? quad(line + b0, a0, line + b1, a1, 0.03, color) : quad(a0, line + b0, a1, line + b1, 0.03, color);
+  const s0 = j * P, s1 = (j + 1) * P, white = '#e9e9e6';
+  // Mittellinie gestrichelt
+  for (let a = s0 + HALF + 7; a + 4 < s1 - HALF - 6; a += 8) Q2(a, -0.25, a + 4, 0.25, white);
+  // Randlinien
+  Q2(s0 + HALF + 6, -HALF + 1.2, s1 - HALF - 6, -HALF + 1.6, white);
+  Q2(s0 + HALF + 6, HALF - 1.6, s1 - HALF - 6, HALF - 1.2, white);
+  // Zebrastreifen an beiden Enden
+  for (const [a0, a1] of [[s0 + HALF + 1, s0 + HALF + 5], [s1 - HALF - 5, s1 - HALF - 1]]) {
+    if ((a0 < HALF + 2 && j === 0) || (a1 > CITY - HALF - 2 && j === N - 1)) continue;
+    for (let k = 0; k < 9; k++) { const b0 = -HALF + 1.5 + k * 2.4; Q2(a0, b0, a1, b0 + 1.2, white); }
+  }
+}
+function drawGround() {
+  const road = '#4b4e53';
+  for (let i = 0; i <= N; i++) {
+    quad(i * P - HALF, -HALF, i * P + HALF, CITY + HALF, 0, road);
+    quad(-HALF, i * P - HALF, CITY + HALF, i * P + HALF, 0, road);
+  }
+  for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) {
+    for (const vertical of [true, false]) {
+      const x = vertical ? i * P : j * P + P / 2, z = vertical ? j * P + P / 2 : i * P;
+      const d = Math.hypot(x - cam.x, z - cam.z);
+      if (d > 170 || !inView(x, z, P / 2 + 10)) continue;
+      roadMarks(vertical, i * P, j);
+    }
+  }
+  // Bürgersteige als niedrige Blöcke, dann Gras, Plätze, Wasser
+  const gp = groundParts.filter(g => inView(g.x, g.z, 60)).map(g => [Math.hypot(g.x - cam.x, g.z - cam.z), g]).filter(a => a[0] < Q.fogEnd + 60).sort((a, b) => b[0] - a[0]);
+  for (const [d, g] of gp) drawPart(g.part, d);
+  for (const f of flats) {
+    const pts = f.poly || [[f.x0, f.z0], [f.x1, f.z0], [f.x1, f.z1], [f.x0, f.z1]];
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    if (!inView(cx, cz, 60)) continue;
+    const d = Math.hypot(cx - cam.x, cz - cam.z);
+    if (d > Q.fogEnd + 60) continue;
+    drawPoly(pts.map(p => toCam(p[0], f.y, p[1])), paint(f.color, 1, d));
+  }
+}
+function drawShadows(carList) {
+  ctx.beginPath();
+  for (const s of shadows) {
+    if (!inView(s.x, s.z, s.r)) continue;
+    if (Math.hypot(s.x - cam.x, s.z - cam.z) > 280 + s.r) continue;
+    pathPoly(s.pts.map(p => toCam(p[0], 0.4, p[1])));
+  }
+  if (onFoot) {
+    const pts = [];
+    for (const [u, v] of [[-0.9, -0.6], [0.9, -0.6], [0.9, 0.6], [-0.9, 0.6]]) pts.push([walker.x + u, walker.z + v], [walker.x + u + SH[0] * 4.5, walker.z + v + SH[1] * 4.5]);
+    pathPoly(hull(pts).map(p => toCam(p[0], 0.42, p[1])));
+  }
+  for (const c of carList) {
+    if (!inView(c.x, c.z, 8)) continue;
+    const ca = Math.cos(c.a), sa = Math.sin(c.a), pts = [];
+    for (const [u, v] of [[-2.3, -4.9], [2.3, -4.9], [2.3, 4.9], [-2.3, 4.9]]) {
+      const x = c.x + u * ca + v * sa, z = c.z - u * sa + v * ca;
+      pts.push([x, z], [x + SH[0] * 2.2, z + SH[1] * 2.2]);
+    }
+    pathPoly(hull(pts).map(p => toCam(p[0], 0.42, p[1])));
+  }
+  ctx.fillStyle = 'rgba(28,38,62,0.3)';
+  ctx.fill('nonzero');
+}
+function drawWorld(dt, fixedBack) {
+  setupCam(dt, fixedBack);
+  const w = W(), h = H();
+  drawSky();
+  drawGround();
+  const carList = [...cars, ...(crook ? [crook] : []), player];
+  drawShadows(carList);
+  // Alles, was steht: weit weg zuerst
+  const items = [];
+  for (const b of buildings) {
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, r = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2;
+    if (!inView(cx, cz, r)) continue;
+    const d = boxDist(b);
+    if (d > Q.fogEnd + 40) continue;
+    items.push({ d, draw: () => drawBuilding(b, d) });
+  }
+  for (const p of props) {
+    if (!inView(p.x, p.z, p.r)) continue;
+    const d = Math.hypot(p.x - cam.x, p.z - cam.z);
+    if (d > (p.r > 3 ? Q.fogEnd : Q.prop)) continue;
+    items.push({ d, draw: () => { drawParts(p.parts, d); for (const lb of p.labels) drawLabel(lb, d); } });
+  }
+  let glowAt = null;
+  for (const c of carList) {
+    if (!inView(c.x, c.z, 8)) continue;
+    const d = Math.hypot(c.x - cam.x, c.z - cam.z);
+    if (d > Q.fogEnd) continue;
+    const police = c === player;
+    items.push({ d: d - 0.5, draw: () => {
+      const cp = carParts(c, police);
+      for (const p of cp.far) drawPart(p, d);
+      drawParts(cp.body, d);
+      for (const p of cp.near) drawPart(p, d);
+      for (const lb of cp.labels) drawLabel(lb, d);
+    } });
+    if (police && c.siren && state === 'play') glowAt = toCam(c.x - Math.sin(c.a) * 0.8, 4.7, c.z - Math.cos(c.a) * 0.8);
+  }
+  if (onFoot && inView(walker.x, walker.z, 3)) {
+    const d = Math.hypot(walker.x - cam.x, walker.z - cam.z);
+    items.push({ d: d - 0.3, draw: () => drawParts(personParts(walker), d) });
+  }
+  items.sort((p, q) => q.d - p.d);
+  for (const it of items) it.draw();
+  // Blaulicht leuchtet
+  if (glowAt && glowAt[2] > 1) {
+    const [gx, gy] = proj(glowAt), blink = Math.floor(time * 6) % 2 === 0, r = cam.F / glowAt[2] * 9;
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+    g.addColorStop(0, blink ? 'rgba(90,160,255,0.55)' : 'rgba(255,80,80,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(gx - r, gy - r, 2 * r, 2 * r); ctx.restore();
+  }
+  // leichte Abdunklung am Rand wie bei einer Kamera
+  if (!vignette) {
+    vignette = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.35, w / 2, h * 0.48, Math.hypot(w, h) * 0.62);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)'); vignette.addColorStop(1, 'rgba(10,20,40,0.32)');
+  }
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, w, h);
+}
+
+// ── Anzeige ─────────────────────────────────────────────────────────
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function text(s, x, y, size, color = '#fff', align = 'center', weight = 900) {
+  ctx.font = `${weight} ${size}px system-ui, sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(3, size / 6); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(s, x, y);
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+function drawMinimap() {
+  const w = W(), size = clamp(Math.min(w, H()) * 0.28, 90, 150), x0 = w - size - 12, y0 = 66, s = size / (CITY + ROAD);
+  ctx.save();
+  roundRect(x0 - 4, y0 - 4, size + 8, size + 8, 10); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill();
+  ctx.fillStyle = '#55585e'; ctx.fillRect(x0, y0, size, size);
+  // Norden oben: z wächst nach oben, damit links und rechts zur 3D-Ansicht passen
+  const X = x => x0 + (x + HALF) * s, Z = z => y0 + size - (z + HALF) * s;
+  for (const b of blockKind) {
+    ctx.fillStyle = b.kind === 'park' ? '#5c9c45' : b.kind === 'station' ? '#2f5fd0' : b.kind === 'plaza' ? '#cfc4ad' : '#b9b3a8';
+    ctx.fillRect(X(b.bx * P + HALF), Z((b.bz + 1) * P - HALF), (P - ROAD) * s, (P - ROAD) * s);
+  }
+  if (crook && !crook.stopped) {
+    ctx.fillStyle = Math.floor(time * 4) % 2 ? '#ff3b3b' : '#ffd34d';
+    ctx.beginPath(); ctx.arc(X(crook.x), Z(crook.z), 4.5, 0, 7); ctx.fill();
+  }
+  if (onFoot) { ctx.fillStyle = '#ffffff'; ctx.fillRect(X(player.x) - 3, Z(player.z) - 3, 6, 6); }
+  ctx.translate(X(me().x), Z(me().z)); ctx.rotate(me().a);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1f4fd1'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 4); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function drawArrow() {
+  if (!crook || crook.stopped) return;
+  const dx = crook.x - me().x, dz = crook.z - me().z, d = Math.hypot(dx, dz);
+  if (d < 25) return;
+  const rel = angDiff(camYaw, Math.atan2(dx, dz));
+  const x = W() / 2, y = touchUI ? 78 : 64;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rel);
+  ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(16, 6); ctx.lineTo(6, 4); ctx.lineTo(6, 18); ctx.lineTo(-6, 18); ctx.lineTo(-6, 4); ctx.lineTo(-16, 6); ctx.closePath();
+  ctx.stroke(); ctx.fill(); ctx.restore();
+  text(`${crook.crime[0]} ${Math.round(d / 2)} m`, x, y + 36, 16);
+}
+function drawHUD() {
+  const w = W(), h = H(), left = 64;
+  text(`🚔 ${save.caught}`, left, 30, 22, '#fff', 'left');
+  text(rank(save.caught), left, 54, 14, '#ffd34d', 'left', 800);
+  drawMinimap();
+  drawArrow();
+  if (!onFoot) text(`${Math.round(Math.abs(player.v) * 2.4)} km/h`, w / 2, h - 24, 18);
+  if (doorShown()) {
+    const db = padButtons().door, pulse = onFoot ? 1 + Math.sin(time * 5) * 0.04 : 1;
+    ctx.save(); ctx.translate(db.x + db.w / 2, db.y + db.h / 2); ctx.scale(pulse, pulse);
+    roundRect(-db.w / 2, -db.h / 2, db.w, db.h, 14); ctx.fillStyle = onFoot ? 'rgba(31,79,209,0.85)' : 'rgba(0,0,0,0.5)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+    text(onFoot ? '🚓 Einsteigen' : '🚪 Aussteigen', 0, 0, 17);
+    ctx.restore();
+    if (!touchUI) text('Taste E', db.x + db.w / 2, db.y + db.h + 12, 12, '#fff', 'center', 700);
+  }
+  if (msg) {
+    const a = clamp(msg.t * 2, 0, 1), bw = Math.min(w * 0.86, 420), bh = 92, bx = w / 2 - bw / 2, by = h * 0.22;
+    ctx.globalAlpha = a;
+    roundRect(bx, by, bw, bh, 16); ctx.fillStyle = 'rgba(15,30,80,0.85)'; ctx.fill();
+    ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 3; ctx.stroke();
+    text(`${msg.icon} ${msg.title}`, w / 2, by + 30, 26, '#ffd34d');
+    text(msg.text, w / 2, by + 64, clamp(bw / 26, 12, 16), '#fff', 'center', 700);
+    ctx.globalAlpha = 1;
+  }
+  const pb = padButtons();
+  const sb = pb.siren;
+  roundRect(sb.x, sb.y, sb.w, sb.h, 12); ctx.fillStyle = player.siren ? 'rgba(220,40,40,0.8)' : 'rgba(0,0,0,0.45)'; ctx.fill();
+  if (!touchUI) text('H', sb.x - 14, sb.y + sb.h / 2, 13, '#fff', 'center', 700);
+  text(sb.label, sb.x + sb.w / 2, sb.y + sb.h / 2, 24);
+  if (!touchUI) return;
+  for (const k of ['left', 'right', 'brake', 'gas']) {
+    const b = pb[k], on = held(k);
+    roundRect(b.x, b.y, b.w, b.h, 18);
+    ctx.fillStyle = on ? 'rgba(255,255,255,0.55)' : k === 'gas' ? 'rgba(40,180,80,0.55)' : k === 'brake' ? 'rgba(220,60,60,0.5)' : 'rgba(0,0,0,0.38)';
+    ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    const label = onFoot && k === 'gas' ? 'LAUFEN' : onFoot && k === 'brake' ? 'ZURÜCK' : b.label;
+    text(label, b.x + b.w / 2, b.y + b.h / 2, k === 'left' || k === 'right' ? 34 : 15);
+  }
+}
+function drawTitle(dt) {
+  // Kamera kreist langsam um dein Auto vor der Polizeiwache
+  const sx = STATION.bx * P + P / 2, sz = STATION.bz * P + 5.5;
+  Object.assign(player, { x: sx, z: sz, a: -Math.PI / 2, v: 0, siren: true });
+  camYaw = -Math.PI / 2 + 2.4 + Math.sin(time * 0.15) * 0.9;
+  drawWorld(0, 20);
+  const w = W(), h = H();
+  ctx.fillStyle = 'rgba(10,25,70,0.3)'; ctx.fillRect(0, 0, w, h);
+  const big = clamp(w / 11, 30, 68);
+  text('🚓 POLICE ACADEMY', w / 2, h * 0.2, big, '#ffd34d');
+  text('Jag die Gauner durch die Stadt!', w / 2, h * 0.2 + big * 0.95, clamp(w / 30, 14, 22), '#fff', 'center', 700);
+  const nr = nextRank(save.caught);
+  text(`Dein Rang: ${rank(save.caught)}  ·  ${save.caught} Gauner gefangen`, w / 2, h * 0.46, clamp(w / 34, 13, 19), '#fff', 'center', 700);
+  if (nr) text(`Noch ${nr[0] - save.caught} bis ${nr[1]}`, w / 2, h * 0.46 + 26, clamp(w / 38, 12, 16), '#ffd34d', 'center', 700);
+  const b = startButton(), pulse = 1 + Math.sin(time * 4) * 0.03;
+  ctx.save(); ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.scale(pulse, pulse);
+  roundRect(-b.w / 2, -b.h / 2, b.w, b.h, b.h / 2); ctx.fillStyle = '#1f4fd1'; ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+  text('🚨 Los geht’s!', 0, 0, b.h * 0.42);
+  ctx.restore();
+  text(touchUI ? 'Lenken links · Gas und Bremse rechts' : 'Pfeiltasten oder WASD · H = Sirene', w / 2, h * 0.7 + b.h + 24, 14, '#fff', 'center', 700);
+}
+
+// Wenn das Gerät zu langsam ist, weniger Details zeichnen.
+let slowT = 0, lowQ = false;
+function watchSpeed(dt) {
+  if (lowQ) return;
+  slowT = dt > 0.034 ? slowT + dt : Math.max(0, slowT - dt);
+  if (slowT > 2) { lowQ = true; Q.win = 80; Q.prop = 110; Q.fogEnd = 320; Q.fogStart = 120; maxDpr = 1; resize(); }
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  homeBtn.hidden = false;
+  if (state === 'title') { time += dt; drawTitle(dt); }
+  else { update(dt); drawWorld(dt); drawHUD(); watchSpeed(dt); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

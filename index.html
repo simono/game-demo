@@ -82,6 +82,8 @@
   .abenteuer { --bg: linear-gradient(160deg, #d6633b, #6e1d3a); --glow: #ff8a5c; }
   .flug      { --bg: linear-gradient(160deg, #3b9ad6, #1f4fd1); --glow: #48a7ff; }
   .jump      { --bg: linear-gradient(160deg, #ffb43b, #d6453b); --glow: #ffb43b; }
+  .blocks    { --bg: linear-gradient(160deg, #5cae4a, #7a5233); --glow: #8fd16a; }
+  .police    { --bg: linear-gradient(160deg, #2f5fd0, #0f1f5c); --glow: #4da3ff; }
   .pvp       { --bg: linear-gradient(160deg, #7b3fe4, #2b9bd6); --glow: #b07bff; }
   footer { text-align: center; margin-top: 30px; opacity: 0.55; font-size: 0.85rem; }
   @media (prefers-reduced-motion: reduce) { .glow, .floaters span, h1, a.game:hover .icon { animation: none; } }
@@ -101,6 +103,7 @@
     <button class="chip" data-cat="huepfen" aria-pressed="false">🏃 Hüpfen</button>
     <button class="chip" data-cat="fliegen" aria-pressed="false">✈️ Fliegen</button>
     <button class="chip" data-cat="raetsel" aria-pressed="false">🧩 Rätsel</button>
+    <button class="chip" data-cat="bauen" aria-pressed="false">🧱 Bauen</button>
     <button class="random" type="button">🎲 Überrasch mich!</button>
   </nav>
   <main class="games">
@@ -130,6 +133,24 @@
       <div class="tag">🏃 Hüpfen</div>
       <div class="badge last">▶ Zuletzt gespielt</div>
     </a>
+    <a class="game blocks" href="megablocks.html" data-cat="bauen">
+      <div class="badge new">NEU</div>
+      <div class="icon">🧱</div>
+      <div class="name">Mega Blocks</div>
+      <div class="desc">Bauen und mit Auto, TGV mit Weichen, Flugzeug oder Boot durch die Würfelwelt</div>
+      <div class="by">🎨 von Henrik</div>
+      <div class="tag">🧱 Bauen</div>
+      <div class="badge last">▶ Zuletzt gespielt</div>
+    </a>
+    <a class="game police" href="policeacademy.html" data-cat="action">
+      <div class="badge new">NEU</div>
+      <div class="icon">🚓</div>
+      <div class="name">Police Academy</div>
+      <div class="desc">Jag mit Blaulicht die Gauner durch die Stadt</div>
+      <div class="by">🎨 von Henrik</div>
+      <div class="tag">💥 Action</div>
+      <div class="badge last">▶ Zuletzt gespielt</div>
+    </a>
     <a class="game cosmic" href="cosmic-breaker.html" data-cat="action">
       <div class="icon">🚀</div>
       <div class="name">Cosmic Breaker</div>
@@ -155,14 +176,14 @@
       <div class="badge last">▶ Zuletzt gespielt</div>
     </a>
   </main>
-  <footer>🎮 6 Spiele · viel Spaß!</footer>
+  <footer>🎮 8 Spiele · viel Spaß!</footer>
 <script>
 const cards = [...document.querySelectorAll('a.game')];
 const LAST_KEY = 'spielhalle-last';
 
 // Schwebende Spiele-Symbole im Hintergrund
 const floaters = document.querySelector('.floaters');
-['⚽', '🚀', '🎁', '✈️', '🏃', '🪂', '🏆', '⭐', '🎮', '🔔'].forEach((e, i) => {
+['⚽', '🚀', '🎁', '✈️', '🏃', '🪂', '🏆', '⭐', '🎮', '🔔', '🚓', '🧱'].forEach((e, i) => {
   const s = document.createElement('span');
   s.textContent = e;
   s.style.left = `${(i * 10 + 3) % 100}%`;
