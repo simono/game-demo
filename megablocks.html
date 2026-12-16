@@ -126,7 +126,7 @@ const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height 
 })();
 
 // ── Die Welt ────────────────────────────────────────────────────────
-const SX = 160, SY = 48, SZ = 160, WL = 12, CH = 16;
+const SX = 160, SY = 64, SZ = 224, WL = 12, CH = 16;
 const world = new Uint8Array(SX * SY * SZ);
 const idx = (x, y, z) => (y * SZ + z) * SX + x;
 function get(x, y, z) {
@@ -188,6 +188,30 @@ const HOUSES = [
   [28, 55, 32, 61, 9, 'WHITE', 'w'], [28, 64, 32, 70, 6, 'BRICK', 'w'], [28, 72, 32, 75, 5, 'PLANKS', 'w'],
   [40, 55, 44, 63, 14, 'BLUE', 'w'], [54, 67, 59, 75, 8, 'RED', 'e'],
 ];
+// Schneeberg im Süden hinter dem Flughafen: Seilbahn auf den Gipfel, Skipiste mit Toren hinunter, Straße im Tunnel darunter
+const PEAK = { x: 76, z: 193, y: 55 }, SUMMIT = { x0: 69, x1: 90, z0: 185, z1: 199 }, VALPAD = { x0: 101, x1: 112, z0: 159, z1: 169, y: 18 };
+const CABLE_BOT = { x: 106, z: 164 }, CABLE_TOP = { x: 84, z: 192 };
+const MROAD_Y = 17, MROADS = [{ x0: 117, x1: 121, z0: 157, z1: 180 }, { x0: 6, x1: 121, z0: 176, z1: 180 }, { x0: 6, x1: 10, z0: 157, z1: 180 }];
+function mountainH(x, z) {
+  const r = Math.hypot((x - PEAK.x) / 1.25, z - PEAK.z) / 46, r2 = Math.hypot(x - 34, z - 203) / 26;
+  let h = r < 1 ? 17 + 40 * (1 - r) ** 1.4 + (vnoise(x / 6, z / 6, 21) - 0.5) * 7 * (1 - r) : 0;
+  if (r2 < 1) h = Math.max(h, 15 + 21 * (1 - r2) ** 1.3);
+  return h;
+}
+// Piste: Eckpunkte vom Gipfel ins Tal, rund geschliffen, alle 0.5 Blöcke ein Punkt; die Höhe kommt in generate()
+const PISTE = (() => {
+  let C = [[77, 197], [58, 199], [52, 188], [66, 178], [96, 182], [106, 176], [90, 170], [99, 165.5]];
+  for (let r = 0; r < 4; r++) { const N = [C[0]]; for (let i = 0; i + 1 < C.length; i++) { const a = C[i], b = C[i + 1]; N.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } N.push(C.at(-1)); C = N; }
+  const P = [];
+  let d = 0;
+  for (let i = 0; i + 1 < C.length; i++) { const [ax, az] = C[i], [bx, bz] = C[i + 1], l = Math.hypot(bx - ax, bz - az); for (; d < l; d += 0.5) P.push({ x: ax + (bx - ax) * d / l, z: az + (bz - az) * d / l }); d -= l; }
+  P.forEach((p, i) => { const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)]; p.yaw = Math.atan2(b.x - a.x, b.z - a.z); });
+  return P;
+})();
+const pisteCell = new Uint8Array(SX * SZ);
+// Tore abwechselnd links und rechts der Mitte
+const GATES = [];
+for (let i = 40, k = 0; i < PISTE.length - 24; i += 22, k++) { const p = PISTE[i], side = k % 2 ? 1 : -1; GATES.push({ i, x: p.x - Math.cos(p.yaw) * side * 1.3, z: p.z + Math.sin(p.yaw) * side * 1.3, yaw: p.yaw, col: k % 2 ? [0.15, 0.35, 0.9] : [0.9, 0.15, 0.15] }); }
 let SPAWN = { x: 64.5, z: 28.5, y: 20 };
 const heights = new Int16Array(SX * SZ);
 function inRect(x, z, r, pad = 0) { return x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad; }
@@ -198,6 +222,8 @@ function generate() {
   for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
     let h = 5 + fbm(x, z) * 27;
     h -= Math.max(0, 13 - Math.hypot(x - LAKE.x, z - LAKE.z) / 2.1);
+    h = Math.max(h, mountainH(x, z));
+    if (z > 208) h -= (z - 208) * 1.5;
     heights[z * SX + x] = clamp(fl(h), 3, SY - 8);
   }
   // Straße: geglättet, nie unter Wasser, höchstens 1 Block Stufe pro 2 Blöcke
@@ -235,12 +261,19 @@ function generate() {
       const dx = Math.max(0, Math.abs(x - 64) - 4);
       if (dx < 6) h = Math.round(roadH[z] + (h - roadH[z]) * (dx / 6));
     }
+    // Bergstraße: offen, wo der Hang niedrig ist, sonst bleibt der Berg stehen und sie fährt im Tunnel
+    for (const r of MROADS) { const d = rectDist(x, z, r); if (d < 6 && h < MROAD_Y + 5 + d) h = Math.round(MROAD_Y + (h - MROAD_Y) * (d / 6)); }
+    const dv = rectDist(x, z, VALPAD);
+    if (dv < 5) h = Math.round(VALPAD.y + (h - VALPAD.y) * (dv / 5));
+    const ds = rectDist(x, z, SUMMIT);
+    if (ds < 3) h = Math.round(PEAK.y + (h - PEAK.y) * (ds / 3));
     heights[k] = h;
   }
+  carvePiste();
   // Blöcke
   for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
     const h = heights[z * SX + x];
-    const beach = h <= WL + 1, snow = h >= 27, rocky = h >= 24 && vnoise(x / 5, z / 5, 9) > 0.45;
+    const beach = h <= WL + 1, snow = h >= 27 || pisteCell[z * SX + x], rocky = h >= 24 && vnoise(x / 5, z / 5, 9) > 0.45;
     for (let y = 0; y < h; y++) {
       let id = STONE;
       if (y === h - 1) id = beach ? SAND : snow ? SNOW : rocky ? STONE : GRASS;
@@ -271,6 +304,7 @@ function generate() {
   buildPark();
   buildFlume();
   buildCity();
+  buildMountain();
   // Straßenlaternen abwechselnd links und rechts, nicht unter den Bahnbrücken und nicht in Einmündungen
   for (let z = 38; z <= ROAD.z1 - 4; z += 11) {
     if (Math.abs(z - 89.5) < 5) continue;
@@ -283,10 +317,13 @@ function generate() {
   for (let x = RUNWAY.x0; x <= RUNWAY.x1; x += 5) if (x < ROAD.x0 - 2 || x > ROAD.x1 + 2) { setRaw(x, RUNWAY.y - 1, RUNWAY.z0, LAMP); setRaw(x, RUNWAY.y - 1, RUNWAY.z1, LAMP); }
   buildStation(52, plazaH, 15);
   buildHangar(18, RUNWAY.y, 94);
-  // Bäume
+  // Bäume, nicht so nah an der Autobahn, dass sie beim Bau durchgeschnitten werden
+  for (const p of autobahnLoop()) for (let o = -8; o <= 8; o++) { const x = fl(p.x - Math.cos(p.yaw) * o), z = fl(p.z + Math.sin(p.yaw) * o); if (x >= 0 && z >= 0 && x < SX && z < SZ) noTree[z * SX + x] = 1; }
   for (let z = 2; z < SZ - 2; z++) for (let x = 2; x < SX - 2; x++) {
     const h = heights[z * SX + x];
-    if (get(x, h - 1, z) !== GRASS || hash2(x, z, 77) > 0.02) continue;
+    const flat = Math.max(...[[2, 0], [-2, 0], [0, 2], [0, -2]].map(([dx, dz]) => Math.abs(heights[(z + dz) * SX + x + dx] - h))) <= 1;
+    if (z > AIRPORT.z1) { if (flat && !noTree[z * SX + x] && h < 38 && hash2(x, z, 78) < 0.035 && (get(x, h - 1, z) === GRASS || get(x, h - 1, z) === SNOW)) fir(x, h, z, 4 + fl(hash2(x, z, 6) * 4)); continue; }
+    if (get(x, h - 1, z) !== GRASS || hash2(x, z, 77) > 0.02 || noTree[z * SX + x]) continue;
     if (rectDist(x, z, RUNWAY) < 10 || rectDist(x, z, AIRPORT) < 3 || rectDist(x, z, HARBOR) < 2 || rectDist(x, z, PARK) < 2 || rectDist(x, z, FLUME) < 2 || rectDist(x, z, PLAZA) < 4 || inRect(x, z, CITY, 1) || (z >= ROAD.z0 - 2 && z <= ROAD.z1 && Math.abs(x - 64) < 9)) continue;
     tree(x, h, z, 4 + fl(hash2(x, z, 5) * 3));
   }
@@ -300,15 +337,16 @@ function generate() {
 const TRACK = { y: 24, r: 10 }, TSTEP = 0.25, SEGS = {}, UY = 3;
 const SWITCHES = {
   W1: { straight: 'M3', turn: 'C1', div: false, label: 'Abkürzung Ost' },
-  W2: { straight: 'M4', turn: 'B', div: true, label: 'Nordstrecke' },
+  W2: { straight: 'M4', turn: 'BA', div: true, label: 'Nordstrecke' },
   W3: { straight: 'M6', turn: 'C2', div: false, label: 'Abkürzung West' },
   W4: { straight: 'UR', turn: 'UC', div: false, label: 'U-Bahn Mitte' },
   W5: { straight: 'UR2', turn: 'UF', div: false, label: 'Flughafen & Park' },
+  W6: { straight: 'BB1', turn: 'BM', div: true, label: 'Schneeberg' },
 };
 (function trackNet() {
   const L = (ax, az, bx, bz) => out => { const n = Math.round(Math.hypot(bx - ax, bz - az) / TSTEP), yaw = Math.atan2(bx - ax, bz - az); for (let i = 0; i < n; i++) out.push({ x: ax + (bx - ax) * i / n, z: az + (bz - az) * i / n, yaw }); };
-  const A = (cx, cz, d0, d1) => out => { const a0 = d0 * Math.PI / 180, a1 = d1 * Math.PI / 180, n = Math.round(Math.abs(a1 - a0) * TRACK.r / TSTEP), sg = Math.sign(a1 - a0);
-    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n; out.push({ x: cx + Math.cos(a) * TRACK.r, z: cz + Math.sin(a) * TRACK.r, yaw: Math.atan2(-Math.sin(a) * sg, Math.cos(a) * sg) }); } };
+  const A = (cx, cz, d0, d1, r = TRACK.r) => out => { const a0 = d0 * Math.PI / 180, a1 = d1 * Math.PI / 180, n = Math.round(Math.abs(a1 - a0) * r / TSTEP), sg = Math.sign(a1 - a0);
+    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n; out.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, yaw: Math.atan2(-Math.sin(a) * sg, Math.cos(a) * sg) }); } };
   const seg = (name, parts, next, y = TRACK.y) => { const pts = []; parts.forEach(f => f(pts)); SEGS[name] = { name, pts, next, y }; };
   seg('M1', [L(16.5, 6.5, 30, 6.5)], 'M2');
   seg('M2', [L(30, 6.5, 84, 6.5)], 'W1');
@@ -319,7 +357,12 @@ const SWITCHES = {
   seg('M7', [L(6.5, 79.5, 6.5, 16.5), A(16.5, 16.5, 180, 270)], 'M1');
   seg('C1', [A(84, 16.5, -90, 0), L(94, 16.5, 94, 79.5), A(84, 79.5, 0, 90)], 'M5');
   seg('C2', [A(30, 79.5, 90, 180), L(20, 79.5, 20, 16.5), A(30, 16.5, 180, 270)], 'M2');
-  seg('B', [L(121.5, 79.5, 121.5, 110), A(111.5, 110, 0, 90), L(111.5, 120, 16.5, 120), A(16.5, 110, 90, 180), L(6.5, 110, 6.5, 79.5)], 'M7');
+  // Nordstrecke, an W6 geteilt: geradeaus wie früher, oder ein Bogen nach Süden zum Bahnhof Schneeberg und über den Flughafen zurück
+  seg('BA', [L(121.5, 79.5, 121.5, 92)], 'W6');
+  seg('BB1', [L(121.5, 92, 121.5, 110), A(111.5, 110, 0, 90), L(111.5, 120, 103.5, 120)], 'BB2');
+  const th = Math.acos(0.7) * 180 / Math.PI, zs = 92 + 20 * Math.sin(th * Math.PI / 180);
+  seg('BM', [A(131.5, 92, 180, 180 - th), A(117.5, zs, -th, 0), L(127.5, zs, 127.5, 180), A(120.5, 180, 0, 180, 7), L(113.5, 180, 113.5, 130), A(103.5, 130, 0, -90)], 'BB2');
+  seg('BB2', [L(103.5, 120, 16.5, 120), A(16.5, 110, 90, 180), L(6.5, 110, 6.5, 79.5)], 'M7');
   // U-Bahn tief unter der Erde: ein Ring (Osthälfte UR, Westhälfte UW) und quer durch die Mitte UC, mit Weiche W4
   seg('UR', [L(52, 42, 74, 42), A(74, 52, -90, 0)], 'W5', UY);
   seg('UR2', [L(84, 52, 84, 74), A(74, 74, 0, 90), L(74, 84, 52, 84)], 'UW', UY);
@@ -327,7 +370,9 @@ const SWITCHES = {
   seg('UW2', [L(32, 74, 32, 52), A(42, 52, 180, 270), L(42, 42, 52, 42)], 'W4', UY);
   // Linie zum Freizeitpark und Flughafen: zweigt an W5 nach Osten ab, unter Park und Flughafen durch, und von Westen zurück in den Ring
   seg('UF', [A(94, 52, 180, 90), L(94, 62, 104, 62), A(104, 72, -90, 0), L(114, 72, 114, 100), A(124, 100, 180, 90), L(124, 110, 140, 110), A(140, 120, -90, 0), L(150, 120, 150, 130),
-    A(140, 130, 0, 90), L(140, 140, 22, 140), A(22, 130, 90, 180), L(12, 130, 12, 94), A(22, 94, 180, 270), A(22, 74, 90, 0)], 'UW2', UY);
+    A(140, 130, 0, 90), L(140, 140, 130, 140),
+    // Bogen nach Süden unter die Talstation der Seilbahn am Schneeberg
+    A(130, 150, -90, -180), L(120, 150, 120, 158), A(110, 158, 0, 90), L(110, 168, 86, 168), A(86, 158, 90, 180), L(76, 158, 76, 150), A(66, 150, 0, -90), L(66, 140, 22, 140), A(22, 130, 90, 180), L(12, 130, 12, 94), A(22, 94, 180, 270), A(22, 74, 90, 0)], 'UW2', UY);
   seg('UC', [A(52, 52, -90, 0), L(62, 52, 62, 74), A(52, 74, 0, 90)], 'UW', UY);
 })();
 const nearestIdx = (seg, x, z) => { let b = 0, bd = 1e9; SEGS[seg].pts.forEach((p, i) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; b = i; } }); return b; };
@@ -338,12 +383,13 @@ const NEW_STATIONS = [
   { seg: 'UR', at: [73, 42], name: 'Polizei', toward: [73, 20], from: 5, to: -21, stairAt: 1 },
   { seg: 'UR2', at: [84, 74], name: 'Am See', toward: [60, 74], from: 5, to: -21, stairAt: -18, along: true },
   { seg: 'UR2', at: [53, 84], name: 'Wiese', toward: [60, 100], from: 0.5, to: -21, stairAt: -4, along: true },
-  { seg: 'UW2', at: [32, 54], name: 'Wald', toward: [60, 54], from: 5, to: -21, stairAt: -6 },
   { seg: 'UF', at: [134, 110], name: 'Freizeitpark', toward: [134, 100], from: 5, to: -21, stairAt: -3, along: true },
+  { seg: 'UF', at: [96, 168], name: 'Schneeberg', toward: [96, 158], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'BM', at: [127.5, 170], name: 'Schneeberg', toward: [135, 170], from: 6, to: -14, stairAt: -4 },
   { seg: 'UF', at: [50, 140], name: 'Terminal', toward: [50, 120], from: 5, to: -21, stairAt: -6, along: true },
   { seg: 'UC', at: [62, 74], name: 'Mitte', toward: [40, 64], from: 5, to: -21, stairAt: -4 },
 ];
-const STATIONS = [{ seg: 'M2', idx: nearestIdx('M2', 64, 6.5), name: 'Bahnhof', toward: [64, 20], mid: -9 }, { seg: 'B', idx: nearestIdx('B', 62, 120), name: 'Flughafen', toward: [62, 127], mid: -12 }];
+const STATIONS = [{ seg: 'M2', idx: nearestIdx('M2', 64, 6.5), name: 'Bahnhof', toward: [64, 20], mid: -9 }, { seg: 'BB2', idx: nearestIdx('BB2', 62, 120), name: 'Flughafen', toward: [62, 127], mid: -12 }];
 for (const d of NEW_STATIONS) STATIONS.push({ seg: d.seg, idx: nearestIdx(d.seg, d.at[0], d.at[1]), name: d.name, def: d, toward: d.toward, mid: (d.from + d.to) / 2 });
 const nextSeg = name => { const n = SEGS[name].next, sw = SWITCHES[n]; return sw ? (sw.div ? sw.turn : sw.straight) : n; };
 // Signal steht neben der Weiche, auf der Seite weg vom Abzweig
@@ -366,11 +412,13 @@ function buildTrack(plazaH) {
   // Pfeiler unter den Brücken, aber nicht auf Straße, Startbahn oder Platz
   for (let i = 0; i < allPts.length; i += 32) {
     const x = fl(allPts[i].x), z = fl(allPts[i].z);
-    if (streetsAt(x, z, 1) || inRect(x, z, RUNWAY, 2) || inRect(x, z, PLAZA, 1)) continue;
+    if (streetsAt(x, z, 1) || inRect(x, z, RUNWAY, 2) || inRect(x, z, RUNWAY2, 2) || inRect(x, z, PLAZA, 1) || MROADS.some(r => inRect(x, z, r, 1))) continue;
     // Auf der Autobahn nur auf dem Mittelstreifen
     if (clearTop[z * SX + x] >= 0 && !abMid.has(z * SX + x)) continue;
     for (let y = Y - 2; y >= 0; y--) { const id = get(x, y, z); if (id && id !== WATER && id !== LEAVES) break; setRaw(x, y, z, BRICK); }
   }
+  // Über der zweiten Startbahn: je ein Pfeiler direkt davor und dahinter
+  for (const z of [RUNWAY2.z0 - 3, RUNWAY2.z1 + 3]) for (let y = Y - 2; y >= 0; y--) { const id = get(113, y, z); if (id && id !== WATER && id !== LEAVES) break; setRaw(113, y, z, BRICK); }
   // Bahnsteig auf der rechten Seite (+z) am Bahnhof
   const fillDown = (x, top, z, id) => { setRaw(x, top, z, id); for (let y = top - 1; y >= 0; y--) { const g = get(x, y, z); if (g && g !== WATER && g !== LEAVES || y <= clearTop[z * SX + x]) break; setRaw(x, y, z, STONE); } };
   for (let x = 36; x <= 74; x++) for (let z = 8; z <= 10; z++) {
@@ -550,7 +598,7 @@ function house(x0, z0, x1, z1, h, wall, door) {
 // Rund um die Welt unter der äußeren Bahnstrecke: zwei Spuren je Richtung, in der Mitte eine Leitplanke,
 // auf der die Brückenpfeiler stehen. Durch Berge im Tunnel, über Täler auf einem Damm.
 const clearTop = new Int16Array(SX * SZ).fill(-1), abMid = new Set();
-const autobahnLoop = () => ['M1', 'M2', 'M3', 'B', 'M7'].flatMap(k => SEGS[k].pts);
+const autobahnLoop = () => ['M1', 'M2', 'M3', 'BA', 'BB1', 'BB2', 'M7'].flatMap(k => SEGS[k].pts);
 function buildAutobahn(plazaH) {
   const L = autobahnLoop(), n = L.length;
   const ter = L.map(p => heights[fl(p.z) * SX + fl(p.x)]);
@@ -573,10 +621,16 @@ function buildAutobahn(plazaH) {
       if (!c || Math.abs(o) < Math.abs(c.o)) cells.set(k, { o, i, x, z });
     }
   }
+  // Tunnel nur in Stücken von mindestens 8 Blöcken, wo der Berg über der ganzen Breite hoch genug ist;
+  // sonst bleiben einzelne Erdklumpen über der Fahrbahn hängen
+  const deep = new Array(n).fill(true);
+  for (const [k, c] of cells) if (heights[k] < Math.round(h[c.i]) + 5) deep[c.i] = false;
+  const tunAt = new Array(n).fill(false);
+  for (let i = 0; i < n;) { let j = i; while (j < n && deep[j] === deep[i]) j++; if (deep[i] && (j - i) * TSTEP >= 8) for (let k = i; k < j; k++) tunAt[k] = true; i = j; }
   const tunnel = new Set();
   for (const [k, c] of cells) {
     const { x, z, o, i } = c, y = Math.round(h[i]), a = Math.abs(o), road = streetsAt(x, z) > 0;
-    const inTunnel = heights[k] >= y + 5;
+    const inTunnel = tunAt[i];
     const mat = a < 0.6 || (a > 2.5 && a < 3.1 && (i >> 5) % 2) || (a >= 4.9 && !road) ? LINE : ASPHALT;
     setRaw(x, y - 1, z, mat);
     for (let yy = y - 2; yy >= 0; yy--) { const id = get(x, yy, z); if (id && id !== WATER && id !== LEAVES && id !== LOG) break; setRaw(x, yy, z, STONE); }
@@ -785,16 +839,129 @@ function buildHangar(x0, y0, z0) {
   }
 }
 
+// ── Schneeberg ──────────────────────────────────────────────────────
+const noTree = new Uint8Array(SX * SZ);
+function nearPiste(x, z) {
+  let b = 1e9, bi = 0;
+  PISTE.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; bi = i; } });
+  return { d: Math.sqrt(b), i: bi };
+}
+// Höhe entlang der Piste: Hang geglättet, immer bergab, oben am Gipfel, unten an der Talstation
+function carvePiste() {
+  const n = PISTE.length, ter = PISTE.map(p => heights[fl(p.z) * SX + fl(p.x)]);
+  let prof = ter.map((_, i) => { let t = 0, c = 0; for (let k = -16; k <= 16; k++) if (ter[i + k] !== undefined) { t += ter[i + k]; c++; } return t / c; });
+  prof[0] = PEAK.y;
+  for (let i = 1; i < n; i++) prof[i] = clamp(prof[i], prof[i - 1] - 0.2, prof[i - 1] - 0.03);
+  const end = prof[n - 1];
+  prof = prof.map((v, i) => v + (VALPAD.y - end) * i / (n - 1));
+  PISTE.forEach((p, i) => p.y = prof[i]);
+  for (let z = 150; z < SZ; z++) for (let x = 40; x < 125; x++) {
+    const { d, i } = nearPiste(x + 0.5, z + 0.5), k = z * SX + x;
+    if (d < 7) noTree[k] = 1;
+    if (d >= 7 || inRect(x, z, SUMMIT)) continue;
+    if (d < 3.6) pisteCell[k] = 1;
+    heights[k] = Math.round(prof[i] + (heights[k] - prof[i]) * clamp((d - 3.6) / 3.4, 0, 1));
+  }
+}
+function fir(x, y, z, t) {
+  for (let k = 0; k < t; k++) setRaw(x, y + k, z, LOG);
+  // schmal: abwechselnd breite und schmale Ringe, höchstens 2 weit, damit am Hang nichts in der Luft hängt
+  const top = y + t + 1;
+  for (let yy = y + 2; yy <= top; yy++) {
+    const d = top - yy, r = d === 0 ? 0 : d % 2 ? 1 : Math.min(2, 1 + (d > 3 ? 1 : 0));
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (Math.abs(dx) + Math.abs(dz) <= r + (r > 1 ? 1 : 0) - (r === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 1 ? 1 : 0) && get(x + dx, yy, z + dz) === AIR) setRaw(x + dx, yy, z + dz, LEAVES);
+  }
+  setRaw(x, top + 1, z, SNOW);
+}
+// Seilbahn: Boden der Gondel an Talstation, Stütze und Bergstation
+const CABLE = { pts: [], yaw: Math.atan2(CABLE_TOP.x - CABLE_BOT.x, CABLE_TOP.z - CABLE_BOT.z), side: 1.9, hang: 4.2 };
+function buildMountain() {
+  const Y = MROAD_Y, road = new Set(), tunnel = [];
+  for (const r of MROADS) for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) road.add(z * SX + x);
+  // Tunnel nur in ganzen Stücken von mindestens 8 Blöcken, wo der Berg über der ganzen Straßenbreite hoch genug ist;
+  // sonst bleiben einzelne Erdklumpen über der Fahrbahn hängen
+  const rows = [];
+  for (let x = 6; x <= 121; x++) rows.push([...Array(5)].map((_, i) => (176 + i) * SX + x));
+  for (const x0 of [6, 117]) for (let z = 175; z >= 157; z--) rows.push([...Array(5)].map((_, i) => z * SX + x0 + i));
+  const deep = rows.map(r => r.every(k => heights[k] >= Y + 5)), inTun = new Set();
+  for (let i = 0; i < rows.length;) {
+    let j = i; while (j < rows.length && deep[j] === deep[i] && (j === i || fl(rows[j][0] / SX) === 176 || Math.abs(rows[j][0] - rows[j - 1][0]) === SX)) j++;
+    if (deep[i] && j - i >= 8) for (let k = i; k < j; k++) rows[k].forEach(c => inTun.add(c));
+    i = j;
+  }
+  for (const k of road) {
+    const x = k % SX, z = fl(k / SX), mid = z < 176 ? x === 119 || x === 8 : z === 178 && x > 8 && x < 119, inT = inTun.has(k);
+    if (!inT) heights[k] = Y;
+    setRaw(x, Y - 1, z, mid && (x + z) % 4 < 2 ? LINE : ASPHALT);
+    for (let y = Y - 2; y >= 0; y--) { if (hard(get(x, y, z))) break; setRaw(x, y, z, STONE); }
+    for (let y = Y; y < (inT ? Y + 4 : SY); y++) setRaw(x, y, z, AIR);
+    if (inT) { setRaw(x, Y + 4, z, mid && (x + z) % 8 === 0 ? LAMP : STONE); tunnel.push(k); }
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) if (x + dx >= 0 && x + dx < SX && z + dz < SZ) noTree[(z + dz) * SX + x + dx] = 1;
+  }
+  // Tunnelwände, damit kein Wasser oder Loch an die Fahrbahn grenzt
+  for (const k of tunnel) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const x = k % SX + dx, z = fl(k / SX) + dz;
+    if (road.has(z * SX + x)) continue;
+    for (let y = Y - 1; y <= Y + 4; y++) if (!BL[get(x, y, z)].solid) setRaw(x, y, z, STONE);
+  }
+  // Talstation: Platz mit Steinplatten
+  for (let z = VALPAD.z0; z <= VALPAD.z1; z++) for (let x = VALPAD.x0; x <= VALPAD.x1; x++) {
+    setRaw(x, VALPAD.y - 1, z, (x + z) % 2 ? WHITE : STONE);
+    for (let y = VALPAD.y; y < SY; y++) setRaw(x, y, z, AIR);
+    noTree[z * SX + x] = 1;
+  }
+  // Gipfel: Holzhütte mit rotem Dach, Fahnenmast
+  const G = PEAK.y;
+  for (let z = SUMMIT.z0; z <= SUMMIT.z1; z++) for (let x = SUMMIT.x0; x <= SUMMIT.x1; x++) { for (let y = G; y < SY; y++) setRaw(x, y, z, AIR); noTree[z * SX + x] = 1; }
+  for (let z = 185; z <= 189; z++) for (let x = 70; x <= 75; x++) {
+    const edge = x === 70 || x === 75 || z === 185 || z === 189;
+    for (let y = G; y < G + 3; y++) setRaw(x, y, z, !edge ? AIR : (y === G + 1 && (x === 72 || x === 73 || z === 187)) ? GLASS : PLANKS);
+    setRaw(x, G + 3, z, RED); if (x > 70 && x < 75 && z > 185 && z < 189) setRaw(x, G + 4, z, RED);
+  }
+  setRaw(72, G, 189, AIR); setRaw(72, G + 1, 189, AIR); setRaw(72, G + 2, 190, LAMP);
+  for (let y = G; y < G + 6; y++) setRaw(78, y, 197, WHITE);
+  // Seil: von Station zu Station, mit einer Stütze dort, wo die Piste weit weg ist
+  const bot = { x: CABLE_BOT.x, y: VALPAD.y, z: CABLE_BOT.z }, top = { x: CABLE_TOP.x, y: G, z: CABLE_TOP.z };
+  let best = null;
+  for (let f = 0.2; f <= 0.8; f += 0.02) { const x = bot.x + (top.x - bot.x) * f, z = bot.z + (top.z - bot.z) * f, d = nearPiste(x, z).d; if (!best || d > best.d) best = { f, x, z, d }; }
+  // Gondeln fahren waagerecht in die Stationen ein; die Stütze so hoch, dass sie überall mindestens 2.5 über dem Hang schweben
+  const c = Math.cos(CABLE.yaw), sn = Math.sin(CABLE.yaw), fx = Math.sin(CABLE.yaw), fz = Math.cos(CABLE.yaw);
+  const botOut = { x: bot.x + fx * 4, y: bot.y, z: bot.z + fz * 4 }, topIn = { x: top.x - fx * 6, y: top.y, z: top.z - fz * 6 };
+  const tw = { x: best.x, z: best.z, y: bot.y + (top.y - bot.y) * best.f };
+  const low = () => [[botOut, tw], [tw, topIn]].some(([a, b]) => { for (let t = 0; t <= 1; t += 0.02) { const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = a.y + (b.y - a.y) * t; for (let o = -3; o <= 3; o += 1.5) if (heights[fl(z - sn * o) * SX + fl(x + c * o)] + 2.5 > y) return true; } return false; });
+  while (low() && tw.y < SY - 9) tw.y += 0.5;
+  for (let f = 0; f <= 1; f += 0.01) for (let o = -6; o <= 6; o++) { const x = bot.x + (top.x - bot.x) * f + c * o, z = bot.z + (top.z - bot.z) * f - sn * o; noTree[fl(z) * SX + fl(x)] = 1; }
+  // Einfahrt frei räumen
+  for (const [a, b] of [[bot, botOut], [topIn, top]]) for (let t = 0; t <= 1; t += 0.05) for (let o = -3.2; o <= 3.2; o += 0.4) {
+    const x = fl(a.x + (b.x - a.x) * t + c * o), z = fl(a.z + (b.z - a.z) * t - sn * o);
+    for (let y = a.y; y < a.y + 6; y++) setRaw(x, y, z, AIR);
+  }
+  CABLE.pts = [bot, botOut, tw, topIn, top];
+  // Wo der Hang trotzdem zu nah ans Seil kommt, eine Schneise hineinschneiden
+  for (const [a, b] of [[botOut, tw], [tw, topIn]]) for (let t = 0; t <= 1; t += 0.01) for (let o = -3.4; o <= 3.4; o += 0.4) {
+    const x = fl(a.x + (b.x - a.x) * t + c * o), z = fl(a.z + (b.z - a.z) * t - sn * o), y0 = Math.floor(a.y + (b.y - a.y) * t - 1.5);
+    if (pisteCell[z * SX + x] || Math.hypot(x + 0.5 - tw.x, z + 0.5 - tw.z) < 2) continue;
+    for (let y = Math.max(y0, z > 173 && z < 183 ? MROAD_Y + 6 : 1); y < y0 + 8; y++) if (get(x, y, z) !== AIR) setRaw(x, y, z, AIR);
+  }
+  // Felssockel unter den Stationen, damit nichts über dem Abhang schwebt
+  for (const p of [bot, top]) for (let u = -4; u <= 4; u += 0.4) for (let v = -3.8; v <= 3.8; v += 0.4) {
+    const x = fl(p.x + c * u + sn * v), z = fl(p.z - sn * u + c * v);
+    if (nearPiste(x + 0.5, z + 0.5).d < 4.6) continue;
+    for (let y = p.y - 1; y >= 0 && !hard(get(x, y, z)); y--) setRaw(x, y, z, STONE);
+    noTree[z * SX + x] = 1;
+  }
+  const tx = fl(tw.x), tz = fl(tw.z), ry = Math.round(tw.y + CABLE.hang);
+  for (let y = heights[tz * SX + tx]; y < ry; y++) setRaw(tx, y, tz, y === ry - 1 ? RED : WHITE);
+}
 // Gespeicherte Bauten
 // Lampen leuchten bis LAMP_R Blöcke weit
 const LAMP_R = 8, lamps = new Set();
-const SAVE_KEY = 'megablocks3';
+const SAVE_KEY = 'megablocks4';
 let edits = {};
 try { edits = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) {}
-// Alte Bauten aus der kleineren Welt (128 tief) an die neue Stelle umrechnen
 // Ältere Bauten aus kleineren Welten an die neue Stelle umrechnen
 try {
-  if (!localStorage.getItem(SAVE_KEY)) for (const [key, ox, oz] of [['megablocks2', 128, 160], ['megablocks', 128, 128]]) {
+  if (!localStorage.getItem(SAVE_KEY)) for (const [key, ox, oz] of [['megablocks3', 160, 160], ['megablocks2', 128, 160], ['megablocks', 128, 128]]) {
     const old = JSON.parse(localStorage.getItem(key));
     if (!old) continue;
     for (const k in old) { const x = k % ox, z = fl(k / ox) % oz, y = fl(k / (ox * oz)); edits[(y * SZ + z) * SX + x] = old[k]; }
@@ -1053,7 +1220,7 @@ function buildOcean() {
 const signCanvas = document.createElement('canvas'), SIGN_ROW = 64;
 let signTex = null, signMesh = null, signFrame = null;
 // Zeilen: zuerst alle Bahnhöfe (U oder S), danach die Bushaltestellen (H)
-const signRows = () => [...STATIONS.map(st => ({ name: st.name, badge: SEGS[st.seg].y < 10 ? 'U' : 'S' })), ...BUS_STOPS.map(b => ({ name: b.name, badge: 'H' })), { name: 'Freizeitpark', badge: '★' }, { name: 'Wildwasserbahn', badge: '★' }, { name: 'Autoscooter', badge: '★' }];
+const signRows = () => [...STATIONS.map(st => ({ name: st.name, badge: SEGS[st.seg].y < 10 ? 'U' : 'S' })), ...BUS_STOPS.map(b => ({ name: b.name, badge: 'H' })), { name: 'Seilbahn', badge: '★' }, { name: 'Freizeitpark', badge: '★' }, { name: 'Wildwasserbahn', badge: '★' }, { name: 'Autoscooter', badge: '★' }];
 function paintSigns() {
   const rows = signRows();
   signCanvas.width = 512; signCanvas.height = 2048;
@@ -1105,6 +1272,8 @@ function buildSigns() {
     }
   });
   const NR = signRows().length;
+  // Seilbahn: Schild quer zum Seil an beiden Stationen
+  cableBoard().forEach(b => { const c = Math.cos(CABLE.yaw), sn = Math.sin(CABLE.yaw), x = b.x + c * 4.2, z = b.z - sn * 4.2; obox(frame, x, b.y + 1.4, z, 0, 0.07, 1.4, 0.07, grey); sign(x, b.y + 3.3, z, CABLE.yaw + Math.PI / 2, 4, 0.55, NR - 4); });
   sign(140, PARK.y + 4.95, PARK.z0 - 0.1, Math.PI / 2, 5.2, 0.8, NR - 3);
   sign(90, FLUME.y + 2.9, 96.6, Math.PI / 2, 5, 0.65, NR - 2);
   sign(142.5, PARK.y + 3.9, BUMP.z0 - 1.1, Math.PI / 2, 4.4, 0.65, NR - 1);
@@ -1404,9 +1573,9 @@ function buildFlumeMeshes() {
   flumeBoat = new Float32Array(b);
 }
 const WHEEL = { x: 148, z: 114, y: PARK.y + 11, R: 8.5 }, CAROUSEL = { x: 134, z: 117 }, TOWER = { x: 155.5, z: 123.5 };
-const RIDE_NAME = { flume: 'Wildwasserbahn', bumper: 'Autoscooter', coaster: 'Achterbahn', wheel: 'Riesenrad', carousel: 'Karussell', tower: 'Freifallturm' };
-const RIDE_ICON = { flume: '🛶', bumper: '🚗', coaster: '🎢', wheel: '🎡', carousel: '🎠', tower: '🗼' };
-const RIDE_SAY = { flume: '🛶 Gleich wirst du nass!', bumper: '🚗 Gas geben und andere anrempeln!', coaster: '🎢 Festhalten! Gleich geht’s los!', wheel: '🎡 Ganz nach oben! Schau dich um!', carousel: '🎠 Hü-hott!', tower: '🗼 Erst hoch … und dann ganz schnell runter!' };
+const RIDE_NAME = { flume: 'Wildwasserbahn', bumper: 'Autoscooter', coaster: 'Achterbahn', wheel: 'Riesenrad', carousel: 'Karussell', tower: 'Freifallturm', cable: 'Seilbahn' };
+const RIDE_ICON = { flume: '🛶', bumper: '🚗', coaster: '🎢', wheel: '🎡', carousel: '🎠', tower: '🗼', cable: '🚡' };
+const RIDE_SAY = { flume: '🛶 Gleich wirst du nass!', bumper: '🚗 Gas geben und andere anrempeln!', coaster: '🎢 Festhalten! Gleich geht’s los!', wheel: '🎡 Ganz nach oben! Schau dich um!', carousel: '🎠 Hü-hott!', tower: '🗼 Erst hoch … und dann ganz schnell runter!', cable: '🚡 Türen zu! Gleich schwebst du los.' };
 const gondola = (v, i) => { const a = v.ang + i * Math.PI / 4; return { x: WHEEL.x + Math.cos(a) * WHEEL.R, y: WHEEL.y + Math.sin(a) * WHEEL.R - 1.4, z: WHEEL.z }; };
 const horse = (v, k) => { const a = v.ang + k * Math.PI / 4, r = 2.7; return { x: CAROUSEL.x + Math.sin(a) * r, y: PARK.y + 0.9 + 0.35 * Math.sin(time * 2 + k * 1.3), z: CAROUSEL.z + Math.cos(a) * r, yaw: a + Math.PI / 2 }; };
 function towerH(p) {
@@ -1476,11 +1645,43 @@ function bumperUpdate(v, dt) {
   const c = v.cars[0];
   v.speed = Math.abs(c.sp); v.seat = { x: c.x, y: PARK.y, z: c.z }; v.seatYaw = c.yaw; v.seatPitch = 0;
 }
+// Pendelbahn: zwei Gondeln, eine oben, eine unten; 6 s warten, 22 s fahren
+const CABLE_T = { wait: 6, ride: 22 };
+const cableLen = () => CABLE.pts.slice(1).map((q, i) => { const p = CABLE.pts[i]; return Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); });
+// f: 0 unten, 1 oben; Gondel 0 hängt links am Seil, Gondel 1 rechts
+function cabinAt(f, k) {
+  const P = CABLE.pts, L = cableLen();
+  let d = f * L.reduce((a, b) => a + b), i = 0;
+  while (i < L.length - 1 && d > L[i]) d -= L[i++];
+  const p = P[i], q = P[i + 1], t = clamp(d / L[i], 0, 1);
+  const sd = (k ? -1 : 1) * CABLE.side, c = Math.cos(CABLE.yaw), s = Math.sin(CABLE.yaw);
+  return { x: p.x + (q.x - p.x) * t + c * sd, y: p.y + (q.y - p.y) * t, z: p.z + (q.z - p.z) * t - s * sd };
+}
+function cableF(v) {
+  const T = CABLE_T, c = (v.t % (2 * (T.wait + T.ride))), e = x => (1 - Math.cos(Math.PI * clamp(x, 0, 1))) / 2;
+  return c < T.wait ? 0 : c < T.wait + T.ride ? e((c - T.wait) / T.ride) : c < 2 * T.wait + T.ride ? 1 : 1 - e((c - 2 * T.wait - T.ride) / T.ride);
+}
+// Einsteigen und Aussteigen neben der Gondel: unten vor der Talstation, oben auf dem Gipfel
+const cableBoard = () => { const P = CABLE.pts, fx = Math.sin(CABLE.yaw), fz = Math.cos(CABLE.yaw); return [{ x: P[0].x - fx * 4.5, y: P[0].y, z: P[0].z - fz * 4.5 }, { x: P.at(-1).x + fx * 4.5, y: P.at(-1).y, z: P.at(-1).z + fz * 4.5 }]; };
+const cableStill = v => { const f = cableF(v); return f === 0 || f === 1; };
+function cableUpdate(v, dt) {
+  const before = cableF(v), me = riding === v;
+  v.t += dt;
+  const f = cableF(v), fm = v.mine ? 1 - f : f;
+  v.cabins = [cabinAt(f, 0), cabinAt(1 - f, 1)];
+  v.speed = Math.abs(f - before) / Math.max(dt, 1e-3) * cableLen().reduce((a, b) => a + b);
+  v.sway = Math.sin(time * 1.3) * 0.04 * Math.min(1, v.speed / 3);
+  // Blick nach vorn in Fahrtrichtung, beim Warten zur anderen Station
+  const c = v.cabins[v.mine], pm = v.mine ? 1 - before : before, up = fm === pm ? fm === 0 : fm > pm;
+  v.seat = { x: c.x, y: c.y + 0.1, z: c.z }; v.seatYaw = CABLE.yaw + (up ? 0 : Math.PI); v.seatPitch = up ? 0.1 : -0.3;
+  if (me && before !== f && (f === 1 || f === 0)) say(fm === 1 ? '🏔️ Oben auf dem Gipfel! Steig aus und hol dir die Ski ⛷️' : '🚡 Unten an der Talstation.', 3.5);
+}
 function ridesUpdate(dt) {
   fireworks(dt);
   for (const v of vehicles) {
     if (v.type !== 'ride') continue;
     const me = riding === v;
+    if (v.kind === 'cable') { cableUpdate(v, dt); continue; }
     if (v.kind === 'flume') { flumeUpdate(v, dt); continue; }
     if (v.kind === 'bumper') { bumperUpdate(v, dt); continue; }
     if (v.kind === 'coaster') {
@@ -1523,6 +1724,90 @@ function ridesUpdate(dt) {
       v.seat = { x: TOWER.x, y: PARK.y + h, z: TOWER.z - 1.4 }; v.seatYaw = Math.PI; v.seatPitch = -0.1;
     }
   }
+}
+// ── Schneeberg zeichnen ─────────────────────────────────────────────
+// Gondel: unten Wände, oben offene Fenster, damit man drinnen hinausschauen kann; Bügel hinauf zum Seil
+function cabinModel() {
+  const o = [], red = '#c8322c', grey = '#5c6168';
+  vbox(o, -1.1, 0, -1.4, 1.1, 0.12, 1.4, grey);
+  for (const sx of [-1, 1]) { vbox(o, sx > 0 ? 1.02 : -1.1, 0, -1.4, sx > 0 ? 1.1 : -1.02, 1.05, 1.4, red); vbox(o, -1.1, 0, sx > 0 ? 1.32 : -1.4, 1.1, 1.05, sx > 0 ? 1.4 : -1.32, red); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) vbox(o, sx * 1.1 - (sx > 0 ? 0.14 : 0), 1.05, sz * 1.4 - (sz > 0 ? 0.14 : 0), sx * 1.1 + (sx > 0 ? 0 : 0.14), 2.05, sz * 1.4 + (sz > 0 ? 0 : 0.14), red);
+  vbox(o, -1.15, 2.05, -1.45, 1.15, 2.3, 1.45, '#eef1f4');
+  vbox(o, -1.12, 0.6, -1.42, 1.12, 0.75, 1.42, '#f4f6f8');
+  vbox(o, -0.08, 2.3, -0.08, 0.08, CABLE.hang - 0.25, 0.08, grey);
+  vbox(o, -0.2, CABLE.hang - 0.3, -0.5, 0.2, CABLE.hang + 0.1, 0.5, grey);
+  vbox(o, -0.12, 2.3, -1.1, 0.12, 2.5, 1.1, Object.assign([1, 0.9, 0.5], { glow: true }));
+  return o;
+}
+const CABIN = cabinModel();
+// Skifahrer in Henrik-Airlines-Farben: grüne Jacke, blaue Hose, weißer Helm
+function skierModel(v) {
+  const o = [], tuck = v.speed > 10 ? 0.15 : 0;
+  for (const sx of [0.27, -0.27]) {
+    vbox(o, sx - 0.09, 0, -0.95, sx + 0.09, 0.06, 1.0, '#e23b2e');
+    vbox(o, sx - 0.09, 0.04, 1.0, sx + 0.09, 0.16, 1.14, '#e23b2e');
+    vbox(o, sx - 0.13, 0.06, -0.2, sx + 0.13, 0.34, 0.2, '#26364c');
+    vbox(o, sx - 0.11, 0.34, -0.12, sx + 0.11, 0.95 - tuck, 0.12, '#1f4fd1');
+    vbox(o, sx * 1.75 - 0.025, 0.08, -0.35, sx * 1.75 + 0.025, 1.15 - tuck, -0.3, '#c0c4ca');
+  }
+  vbox(o, -0.34, 0.95 - tuck, -0.2 + tuck, 0.34, 1.6 - tuck * 2, 0.2 + tuck, '#2e9e48');
+  for (const sx of [1, -1]) vbox(o, sx > 0 ? 0.34 : -0.46, 1.05 - tuck, -0.28, sx > 0 ? 0.46 : -0.34, 1.55 - tuck * 2, -0.08, '#2e9e48');
+  const hy = 1.6 - tuck * 2;
+  vbox(o, -0.17, hy, -0.15 + tuck, 0.17, hy + 0.3, 0.17 + tuck, '#f0c8a0');
+  vbox(o, -0.2, hy + 0.22, -0.19 + tuck, 0.2, hy + 0.44, 0.2 + tuck, '#f4f6f8');
+  vbox(o, -0.17, hy + 0.12, 0.16 + tuck, 0.17, hy + 0.24, 0.22 + tuck, '#f2a51a');
+  return o;
+}
+let mountainStatic = null;
+function buildMountainMesh() {
+  const o = [], P = CABLE.pts, yaw = CABLE.yaw, c = Math.cos(yaw), sn = Math.sin(yaw), grey = [0.36, 0.38, 0.42], steel = [0.72, 0.74, 0.78], red = [0.78, 0.18, 0.16], wh = [0.93, 0.94, 0.96];
+  // Seile links und rechts, je ein Tragseil pro Gondel
+  for (const sd of [CABLE.side, -CABLE.side]) for (let k = 0; k + 1 < P.length; k++) {
+    const a = P[k], b = P[k + 1], off = p => [p.x + c * sd, p.y + CABLE.hang + 0.1, p.z - sn * sd];
+    beam(o, off(a), off(b), 0.05, 0.05, [0.2, 0.2, 0.22]);
+  }
+  // Querträger oben auf der Stütze
+  obox(o, P[2].x, P[2].y + CABLE.hang - 0.15, P[2].z, yaw, CABLE.side + 0.5, 0.15, 0.3, red);
+  // Stationshäuser: Boden, vier Säulen, Rückwand, Dach und das große Seilrad
+  for (const [p, back] of [[P[0], -1], [P.at(-1), 1]]) {
+    const at = (u, v) => [p.x + c * u + sn * v, p.z - sn * u + c * v];
+    let [x, z] = at(0, 0);
+    obox(o, x, p.y + 0.02, z, yaw, 3.6, 0.06, 3.4, grey);
+    for (const u of [-3.4, 3.4]) for (const v of [-3.1, 3.1]) { [x, z] = at(u, v); obox(o, x, p.y + 3.2, z, yaw, 0.18, 3.2, 0.18, wh); }
+    // Rückwand mit Tür in der Mitte
+    for (const u of [-2.3, 2.3]) { [x, z] = at(u, back * 3.2); obox(o, x, p.y + 3.2, z, yaw, 1.3, 3.2, 0.12, wh); [x, z] = at(u, back * 3.25); obox(o, x, p.y + 1.6, z, yaw, 1.32, 0.4, 0.13, red); }
+    [x, z] = at(0, back * 3.2); obox(o, x, p.y + 4.6, z, yaw, 1.0, 1.8, 0.12, wh);
+    [x, z] = at(0, 0); obox(o, x, p.y + 6.55, z, yaw, 3.9, 0.15, 3.7, red);
+    [x, z] = at(0, back * 1.2); obox(o, x, p.y + CABLE.hang + 0.1, z, yaw, CABLE.side + 0.3, 0.12, CABLE.side + 0.3, steel);
+  }
+  // Tore: zwei Stangen und ein Band dazwischen
+  for (const g of GATES) {
+    const gc = Math.cos(g.yaw), gs = Math.sin(g.yaw), y = groundBelow(g.x, g.z, SY - 1, true).y;
+    for (const sd of [-1.6, 1.6]) obox(o, g.x + gc * sd, y + 0.8, g.z - gs * sd, g.yaw, 0.06, 0.8, 0.06, g.col);
+    obox(o, g.x, y + 1.25, g.z, g.yaw, 1.6, 0.3, 0.03, g.col);
+    obox(o, g.x, y + 1.25, g.z, g.yaw, 0.8, 0.12, 0.04, wh);
+  }
+  mountainStatic = new Float32Array(o);
+}
+// Fahne auf dem Gipfel weht, Schnee fällt nur am Berg und nicht unter einem Dach
+function mountainMesh(eye) {
+  const o = [], G = PEAK.y + 6, cols = ['#2e9e48', '#f4f6f8', '#1f4fd1'];
+  for (let i = 0; i < 8; i++) for (let r = 0; r < 3; r++) {
+    const x0 = 78.1 + i * 0.3, w = Math.sin(time * 4 - i * 0.8) * 0.12 * (i / 8);
+    vbox(o, x0, G - 0.4 - r * 0.4, 197.45 + w, x0 + 0.3, G - r * 0.4, 197.55 + w, cols[r]);
+  }
+  if (eye[2] > 158) {
+    let roof = false;
+    for (let y = fl(eye[1]) + 2; y < SY && !roof; y++) if (BL[get(fl(eye[0]), y, fl(eye[2]))].opaque) roof = true;
+    if (!roof) {
+      const wrap = (v, e) => e + (((v - e) % 40) + 60) % 40 - 20, white = Object.assign([1, 1, 1], { glow: true });
+      for (let i = 0; i < 300; i++) {
+        const x = wrap(hash2(i, 1, 41) * 40 + Math.sin(time * 0.7 + i) * 0.6, eye[0]), z = wrap(hash2(i, 2, 41) * 40 + Math.cos(time * 0.5 + i) * 0.6, eye[2]), y = wrap(hash2(i, 3, 41) * 40 - time * 1.6, eye[1]);
+        if (z > 158) vbox(o, x - 0.05, y - 0.05, z - 0.05, x + 0.05, y + 0.05, z + 0.05, white);
+      }
+    }
+  }
+  return o;
 }
 // Boot-Modell an Position und Neigung auf der Bahn
 function transformed(src, b) {
@@ -1868,6 +2153,10 @@ function placeVehicles() {
   vehicles.push({ type: 'ride', kind: 'bumper', x: 142.5, y: PARK.y, z: 140.6, exitYaw: Math.PI, speed: 0, yaw: 0,
     cars: [[0.85, 0.15, 0.15], [0.12, 0.31, 0.82], [0.95, 0.76, 0.19], [0.18, 0.62, 0.28], [0.6, 0.3, 0.75]].map((col, k) => ({ x: 140.5 + (k % 3) * 2.4, z: 144.5 + fl(k / 3) * 3, yaw: k * 1.3, sp: 0, kx: 0, kz: 0, tt: 0, tx: 143, tz: 146.5, col })) });
   vehicles.push({ type: 'ride', kind: 'tower', x: TOWER.x, y: PARK.y, z: 120.6, exitYaw: 0, p: 0, speed: 0, yaw: 0 });
+  // Seilbahn auf den Schneeberg und Ski oben auf dem Gipfel
+  vehicles.push({ type: 'ride', kind: 'cable', x: CABLE_BOT.x, y: VALPAD.y, z: CABLE_BOT.z, t: 0, mine: 0, speed: 0, yaw: 0 });
+  const sk = { x: 76.5, y: PEAK.y, z: 195.5, yaw: -Math.PI / 2 };
+  vehicles.push({ type: 'ski', ...sk, home: sk, pitch: 0, roll: 0, speed: 0, len: 1.8, top: 22, run: null });
   // Segelboote auf dem See
   SAIL_PATHS.forEach((P, k) => vehicles.push({ type: 'boat', model: k ? 'sail2' : 'sail', color: '#c8322c', auto: true, lpath: P, s: k * 20, x: P[0].x, y: WL - 0.3, z: P[0].z, yaw: 0, pitch: 0, roll: 0, speed: 0 }));
   // Hafen: Schlepper und Frachter am Kai, ein Containerschiff kommt und fährt wieder
@@ -1875,8 +2164,8 @@ function placeVehicles() {
   vehicles.push({ type: 'boat', model: 'freighter', len: 16, wid: 5, x: 145, y: WL - 0.35, z: 82, yaw: Math.PI, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'cship', auto: true, s: SHIP_PATH.dock - 60, wait: 0, x: 0, y: WL - 0.35, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0 });
   // im Hangar und vor dem Terminal geparkt
-  vehicles.push({ type: 'plane', model: 'a380', nose: 10.9, wing: 10.7, wingY: 2, x: 110, y: AIRPORT.y, z: 135.5, yaw: -Math.PI / 2, pitch: 0, roll: 0, speed: 0, prop: 0 });
-  for (const [x, z, yaw] of [[27, 134, 0], [76, 139.5, Math.PI], [90, 139.5, Math.PI]]) vehicles.push({ type: 'plane', x, y: AIRPORT.y, z, yaw, pitch: 0, roll: 0, speed: 0, prop: 0 });
+  vehicles.push({ type: 'plane', model: 'a380', nose: 10.9, wing: 10.7, wingY: 2, x: 98, y: AIRPORT.y, z: 137.5, yaw: -Math.PI / 2, pitch: 0, roll: 0, speed: 0, prop: 0 });
+  for (const [x, z, yaw] of [[27, 134, 0], [76, 139.5, Math.PI], [52, 139.5, Math.PI]]) vehicles.push({ type: 'plane', x, y: AIRPORT.y, z, yaw, pitch: 0, roll: 0, speed: 0, prop: 0 });
   // eins fliegt allein Platzrunden und setzt auf der zweiten Startbahn auf
   vehicles.push({ type: 'plane', auto: true, s: 0, x: 24, y: AIRPORT.y, z: 151.5, yaw: Math.PI / 2, pitch: 0, roll: 0, speed: 0, prop: 0 });
   // Boot: freie Wasserstelle am See, möglichst nah an der Straße
@@ -1888,7 +2177,7 @@ function placeVehicles() {
     const d = Math.hypot(x - 64, z - 40);
     if (!best || d < best.d) best = { x, z, d };
   }
-  for (const [name, def, line] of [['Bahnhof', TRAIN_CARS, 'tgv'], ['Polizei', U_CARS, 'U'], ['Wald', U_CARS, 'U']]) {
+  for (const [name, def, line] of [['Bahnhof', TRAIN_CARS, 'tgv'], ['Polizei', U_CARS, 'U'], ['Schneeberg', U_CARS, 'U']]) {
     const st = STATIONS.find(s => s.name === name), n = SEGS[st.seg].pts.length, back = CAR_STEPS({ def }).at(-1) + 15;
     const tr = { type: 'train', line, def, seg: st.seg, i: (st.idx - back + n) % n, acc: 0, trail: [], speed: 0, wait: 6, pitch: 0, roll: 0, lastStop: name };
     for (let k = 0; k < back; k++) stepFwd(tr, true);
@@ -1898,8 +2187,8 @@ function placeVehicles() {
   if (best) vehicles.push({ type: 'boat', x: best.x + 0.5, y: WL - 0.35, z: best.z + 0.5, yaw: Math.atan2(LAKE.x - best.x, LAKE.z - best.z), pitch: 0, roll: 0, speed: 0 });
 }
 placeVehicles();
-const VNAME = { car: 'Polizeiauto', plane: 'Flugzeug', boat: 'Boot', train: 'TGV', bus: 'Bus' };
-const vname = v => v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : v.model === 'a380' ? 'Airbus A380' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : '🚢') : v.line === 'U' ? '🚇' : { car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌' }[v.type];
+const VNAME = { car: 'Polizeiauto', plane: 'Flugzeug', boat: 'Boot', train: 'TGV', bus: 'Bus', ski: 'Ski' };
+const vname = v => v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : v.model === 'a380' ? 'Airbus A380' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : '🚢') : v.line === 'U' ? '🚇' : { car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
 
 // ── Spieler ─────────────────────────────────────────────────────────
 const pl = { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.1, onGround: false };
@@ -1999,11 +2288,14 @@ function groundBelow(x, z, from, noLeaves) {
 function say(text, t = 2.2) { msg = { text, t }; }
 function driveCar(v, dt, inp, quiet) {
   const thr = inp.gas ? 1 : inp.brake ? -1 : 0, half = (v.len || 4) / 2;
-  v.speed += thr * (thr * v.speed < 0 ? 20 : 9) * dt;
-  if (!thr) v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), 5 * dt);
-  v.speed = clamp(v.speed, -5, v.top || 15);
-  v.braking = inp.brake && v.speed > 0.3;
-  v.yaw += inp.steer * (v.turn || 1.7) * dt * clamp(v.speed / (v.turnSpd || 4), -1, 1);
+  if (v.type === 'ski') skiPhysics(v, dt, inp);
+  else {
+    v.speed += thr * (thr * v.speed < 0 ? 20 : 9) * dt;
+    if (!thr) v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), 5 * dt);
+    v.speed = clamp(v.speed, -5, v.top || 15);
+    v.braking = inp.brake && v.speed > 0.3;
+    v.yaw += inp.steer * (v.turn || 1.7) * dt * clamp(v.speed / (v.turnSpd || 4), -1, 1);
+  }
   const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), nx = v.x + fx * v.speed * dt, nz = v.z + fz * v.speed * dt;
   // Boden Schritt für Schritt von der Mitte zur Stoßstange abtasten: eine Stufe über einen Block
   // ist eine Wand, eine Steigung aus kleinen Stufen nicht. Brücken über der Straße zählen nicht.
@@ -2016,16 +2308,61 @@ function driveCar(v, dt, inp, quiet) {
     gf = g;
   }
   if (gf.water || gc.water || wall || nx < 1 || nz < 1 || nx > SX - 1 || nz > SZ - 1) {
-    if (Math.abs(v.speed) > 3 && !quiet) { SFX.bump(); if (gf.water) say(`🌊 ${v.type === 'bus' ? 'Der Bus' : 'Das Auto'} kann nicht schwimmen!`); }
-    v.speed = -v.speed * 0.2;
+    if (v.type === 'ski') { if (v.speed > 7) { SFX.bump(); say('🙃 Hoppla! In den Schnee gefallen!'); burst(v.x, v.y + 0.5, v.z, 25, 3, [[1, 1, 1], [0.9, 0.95, 1]], 0.8, 9, false, 0.1); } v.speed = 0; }
+    else if (Math.abs(v.speed) > 3 && !quiet) { SFX.bump(); if (gf.water) say(`🌊 ${v.type === 'bus' ? 'Der Bus' : 'Das Auto'} kann nicht schwimmen!`); }
+    if (v.type !== 'ski') v.speed = -v.speed * 0.2;
   } else { v.x = nx; v.z = nz; }
   const g = gb(v.x, v.z, v.y).y;
   v.y += (g - v.y) * Math.min(1, dt * (g > v.y ? 14 : 8));
   if (v.y < g - 0.3) v.y = g - 0.3;
   const hf = gb(v.x + fx * (half - 0.4), v.z + fz * (half - 0.4), g).y, hb = gb(v.x - fx * (half - 0.4), v.z - fz * (half - 0.4), g).y;
   v.pitch += (Math.atan2(hf - hb, 2 * half - 0.8) - v.pitch) * Math.min(1, dt * 8);
-  if (!quiet) engine((v.type === 'bus' ? 30 : 40) + Math.abs(v.speed) * 6, 0.045);
+  if (v.type === 'ski') { engine(40, 0); skiRun(v, dt); }
+  else if (!quiet) engine((v.type === 'bus' ? 30 : 40) + Math.abs(v.speed) * 6, 0.045);
   if (v.type === 'bus' && !quiet) busStopCheck(v);
+}
+// Ski: bergab wird es schneller, bergauf langsamer; GAS schiebt mit den Stöcken an, BREMSE ist der Schneepflug
+function skiPhysics(v, dt, inp) {
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  let drop = 0;
+  for (const d of [1, 2, 3]) drop += groundStep(v.x - fx * d, v.z - fz * d, v.y).y - groundStep(v.x + fx * d, v.z + fz * d, v.y).y;
+  const slope = clamp(drop / 12, -0.6, 0.6);
+  v.speed += (9.8 * slope * 0.8 - (v.speed > 0.2 ? 0.4 + 0.012 * v.speed * v.speed : 0)) * dt;
+  if (inp.gas && v.speed < 6) v.speed += 4 * dt;
+  if (inp.brake) v.speed -= 9 * dt;
+  v.speed = clamp(v.speed, 0, v.top);
+  v.braking = inp.brake && v.speed > 0.3;
+  v.yaw += inp.steer * 2.2 * dt;
+  v.roll += (-inp.steer * 0.4 * clamp(v.speed / 6, 0, 1) - v.roll) * Math.min(1, dt * 6);
+  // Schnee spritzt beim Bremsen und in scharfen Kurven
+  if ((v.braking || Math.abs(inp.steer) > 0.6) && v.speed > 4 && Math.random() < dt * 30) burst(v.x - fx * 0.8, v.y + 0.1, v.z - fz * 0.8, 2, 2, [[1, 1, 1], [0.9, 0.95, 1]], 0.5, 9, false, 0.07);
+}
+// Tore und Zeit: oben am Start geht die Uhr los, unten im Ziel steht die Zeit
+let skiBest = +localStorage.getItem('megablocksSki') || 0;
+function skiRun(v, dt) {
+  const n = PISTE.length, lo = v.run ? Math.max(0, v.run.i - 30) : 0, hi = v.run ? Math.min(n, v.run.i + 30) : 24;
+  let i = -1, bd = 1e9;
+  for (let j = lo; j < hi; j++) { const d = Math.hypot(PISTE[j].x - v.x, PISTE[j].z - v.z); if (d < bd) { bd = d; i = j; } }
+  if (!v.run) { if (bd < 6 && i > 6 && v.speed > 0.5) { v.run = { i, t: 0, hit: 0, next: 0, best: 1e9 }; tone(660, 0.12, 'square', 0.04); setTimeout(() => tone(880, 0.2, 'square', 0.04), 150); say('⏱️ Los! Fahr durch die Tore!', 1.5); } return; }
+  const r = v.run;
+  r.t += dt;
+  if (bd < 12) r.i = i;
+  const g = GATES[r.next];
+  if (g) {
+    r.best = Math.min(r.best, Math.hypot(g.x - v.x, g.z - v.z));
+    if (r.i > g.i + 3) {
+      if (r.best < 1.9) { r.hit++; tone(988, 0.1, 'square', 0.04); setTimeout(() => tone(1319, 0.15, 'square', 0.04), 90); say(`🚩 Tor ${r.hit}/${GATES.length}`, 1); }
+      else say('❌ Tor verpasst', 1);
+      r.next++; r.best = 1e9;
+    }
+  }
+  if (r.i >= n - 8) {
+    const t = Math.round(r.t * 10) / 10, rec = r.hit === GATES.length && (!skiBest || t < skiBest);
+    if (rec) { skiBest = t; try { localStorage.setItem('megablocksSki', t); } catch (e) {} }
+    say(`🏁 Ziel! ${t} Sekunden · 🚩 ${r.hit}/${GATES.length} Tore${rec ? ' · 🏆 Rekord!' : ''}`, 5);
+    for (const k of [0, 1, 2]) setTimeout(() => tone(523 * [1, 1.25, 1.5][k], 0.25, 'square', 0.04), k * 160);
+    v.run = null;
+  }
 }
 // Selbst gefahren: an einer Haltestelle anhalten, dann steigen Leute ein
 function busStopCheck(v) {
@@ -2204,7 +2541,7 @@ function drivePlane(v, dt, inp) {
   }
   // Am Rand der Welt umdrehen
   if (nx < -10 || nz < -10 || nx > SX + 10 || nz > SZ + 10) { v.yaw += angDiff(v.yaw, Math.atan2(SX / 2 - nx, SZ / 2 - nz)) * dt * 2.5; if (!msg) say('🌊 Hier ist nur Meer. Zurück zur Insel!'); }
-  v.x = clamp(nx, -40, SX + 40); v.y = Math.min(ny, 64); v.z = clamp(nz, -40, SZ + 40);
+  v.x = clamp(nx, -40, SX + 40); v.y = Math.min(ny, 80); v.z = clamp(nz, -40, SZ + 40);
   engine(60 + v.speed * 5, 0.04);
 }
 const isWaterAt = (x, z) => get(fl(x), WL - 1, fl(z)) === WATER && get(fl(x), WL, fl(z)) === AIR;
@@ -2230,6 +2567,7 @@ function nearVehicle() {
     if (v.auto) continue;
     let d = Math.hypot(v.x - pl.x, v.z - pl.z, (v.y - pl.y) * 0.5);
     if (v.type === 'train') { if (Math.abs(v.speed) > 3) continue; for (const c of v.cars) { const dx = pl.x - c.x, dz = pl.z - c.z, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), al = clamp(dx * sy + dz * cy, -3, 3); d = Math.min(d, Math.hypot(dx - sy * al, dz - cy * al, (c.y - pl.y) * 0.5)); } }
+    if (v.kind === 'cable') d = Math.min(...cableBoard().map(b => Math.hypot(b.x - pl.x, b.z - pl.z, (b.y - pl.y) * 0.5)));
     if (v.type === 'bus') { if (Math.abs(v.speed) > 2) continue; const dx = pl.x - v.x, dz = pl.z - v.z, sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), al = clamp(dx * sy + dz * cy, -4, 4); d = Math.min(d, Math.hypot(dx - sy * al, dz - cy * al)); }
     if (d < (v.model === 'a380' ? 12 : v.model === 'freighter' ? 8 : v.type === 'plane' ? 5 : 3.6) && (!best || d < best.d)) best = { v, d };
   }
@@ -2242,13 +2580,28 @@ function toggleRide() {
     riding = v; camPos = null; SFX.door();
     if (v.type === 'ride') {
       pl.yaw = 0; pl.pitch = 0; say(RIDE_SAY[v.kind], 3);
+      if (v.kind === 'cable') {
+        // Die Gondel an deiner Station nehmen; fährt gerade keine ein, steht sie gleich da
+        const [b, t] = cableBoard(), atTop = Math.hypot(t.x - pl.x, t.z - pl.z) < Math.hypot(b.x - pl.x, b.z - pl.z), T = CABLE_T, c = v.t % (2 * (T.wait + T.ride));
+        if (c >= T.wait + T.ride && c < 2 * T.wait + T.ride) v.t -= c - T.wait - T.ride; else v.t -= c;
+        v.mine = (cableF(v) === 1) === atTop ? 0 : 1;
+        cableUpdate(v, 0);
+        return;
+      }
       if (v.kind === 'flume') { let best = 0, bd = 1e9; v.boats.forEach((b, i) => { const d = ((FLUME_PATH.stop - b.s) % FLUME_PATH.L + FLUME_PATH.L) % FLUME_PATH.L; if (d < bd) { bd = d; best = i; } }); v.mine = best; }
       return;
     }
-    say(v.type === 'train' ? `${vicon(v)} Alle einsteigen! GAS zum Losfahren.` : v.type === 'bus' ? '🚌 Fahr zu den Haltestellen mit dem grünen H!' : v.type === 'plane' ? '✈️ Gas geben, schnell werden, dann hochziehen!' : v.type === 'boat' ? '🚤 Leinen los!' : '🚓 Los geht’s!', 3);
+    say(v.type === 'train' ? `${vicon(v)} Alle einsteigen! GAS zum Losfahren.` : v.type === 'bus' ? '🚌 Fahr zu den Haltestellen mit dem grünen H!' : v.type === 'plane' ? '✈️ Gas geben, schnell werden, dann hochziehen!' : v.type === 'boat' ? '🚤 Leinen los!' : v.type === 'ski' ? '⛷️ Fahr durch die Fähnchen bis ins Tal! BREMSE bremst.' : '🚓 Los geht’s!', 3);
     return;
   }
   const v = riding;
+  if (v.kind === 'cable') {
+    if (!cableStill(v)) { say('🚡 Warte, bis die Gondel in der Station ist!'); return; }
+    const top = (cableF(v) === 1) !== !!v.mine, b = cableBoard()[top ? 1 : 0];
+    Object.assign(pl, { x: b.x, y: b.y, z: b.z, vy: 0, yaw: CABLE.yaw + (top ? 0 : Math.PI), pitch: 0 }); riding = null; SFX.door();
+    if (top) say('⛷️ Die Ski liegen hier auf dem Gipfel. Einsteigen und los!', 3.5);
+    return;
+  }
   if (v.type === 'ride') { Object.assign(pl, { x: v.x, y: v.y, z: v.z, vy: 0, yaw: v.exitYaw, pitch: 0 }); riding = null; SFX.door(); return; }
   if (v.type === 'plane' && v.y > groundBelow(v.x, v.z, v.y + 0.5).y + 0.2) { say('✈️ Erst landen, dann aussteigen!'); return; }
   if (v.type === 'train' && Math.abs(v.speed) > 1) { say('🚄 Erst anhalten, dann aussteigen!'); return; }
@@ -2260,6 +2613,8 @@ function toggleRide() {
     if (g.water || Math.abs(g.y - v.y) > 3 || collidesAt(x, g.y, z)) continue;
     Object.assign(pl, { x, y: g.y, z, vy: 0, yaw: v.yaw });
     riding = null; v.speed = 0; v.braking = false; engine(40, 0); SFX.door();
+    // Ski fahren von allein mit der Seilbahn wieder hoch
+    if (v.type === 'ski') { v.run = null; v.roll = 0; if (Math.hypot(v.x - v.home.x, v.z - v.home.z) > 12) { Object.assign(v, v.home); say('⛷️ Die Ski fahren mit der Seilbahn zurück auf den Gipfel.', 3); } }
     return;
   }
   say(v.type === 'boat' ? '🏝️ Fahr erst ans Ufer!' : v.type === 'train' ? '🚉 Halt am Bahnhof, da kannst du aussteigen.' : 'Hier ist kein Platz zum Aussteigen.');
@@ -2386,7 +2741,7 @@ function update(dt) {
   rideInp = inp;
   if (riding) {
     if (riding.type === 'train') driveTrain(riding, dt, inp);
-    else if (riding.type === 'car' || riding.type === 'bus') driveCar(riding, dt, inp);
+    else if (riding.type === 'car' || riding.type === 'bus' || riding.type === 'ski') driveCar(riding, dt, inp);
     else if (riding.type === 'plane') drivePlane(riding, dt, inp);
     else if (riding.type !== 'ride') driveBoat(riding, dt, inp);
     const q = riding.seat || riding;
@@ -2442,10 +2797,10 @@ function render() {
     eye = [v.seat.x, v.seat.y + 1.15, v.seat.z]; at = [eye[0] + Math.sin(yw) * cp, eye[1] + Math.sin(pt), eye[2] + Math.cos(yw) * cp];
   } else if (riding) {
     // Beim Zug von schräg oben über den ersten Wagen auf die Lok schauen, sonst sieht man nur Dächer
-    const v = riding, dist = v.model === 'a380' ? 30 : v.type === 'plane' ? 13 : v.type === 'train' ? 10 : v.type === 'bus' ? 11 : v.model === 'freighter' ? 20 : v.type === 'boat' ? 8.5 : 7.5, up = v.model === 'freighter' ? 8 : v.model === 'a380' ? 9 : v.type === 'plane' ? 4.8 : v.type === 'train' ? 7.5 : v.type === 'bus' ? 5 : 3.2;
+    const v = riding, dist = v.model === 'a380' ? 30 : v.type === 'plane' ? 13 : v.type === 'train' ? 10 : v.type === 'bus' ? 11 : v.model === 'freighter' ? 20 : v.type === 'boat' ? 8.5 : v.type === 'ski' ? 6 : 7.5, up = v.model === 'freighter' ? 8 : v.model === 'a380' ? 9 : v.type === 'plane' ? 4.8 : v.type === 'train' ? 7.5 : v.type === 'bus' ? 5 : 3.2;
     let want = [v.x - Math.sin(v.yaw) * dist, v.y + up, v.z - Math.cos(v.yaw) * dist];
     // Unter Brücken: Kamera vor dem ersten Block anhalten, sonst schaut man von oben auf die Brücke
-    if (v.type === 'car' || v.type === 'bus' || v.type === 'boat') {
+    if (v.type === 'car' || v.type === 'bus' || v.type === 'boat' || v.type === 'ski') {
       const o = [v.x, v.y + 2, v.z];
       for (let t = 0.05; t <= 1; t += 0.05) {
         const q = o.map((c, i) => c + (want[i] - c) * t);
@@ -2489,6 +2844,10 @@ function render() {
   drawArray(flumeMesh, IDENT);
   drawArray(coasterTrack, IDENT);
   drawArray(parkMesh(), IDENT);
+  if (!mountainStatic) buildMountainMesh();
+  drawArray(mountainStatic, IDENT);
+  drawArray(mountainMesh(eye), IDENT);
+  for (const v of vehicles) if (v.kind === 'cable' && v.cabins) v.cabins.forEach(cb => drawArray(CABIN, mul(mul(translate(cb.x, cb.y, cb.z), rotY(CABLE.yaw)), rotZ(v.sway || 0))));
   if (PARTS.length) drawArray(partsMesh(), IDENT);
   for (const v of vehicles) if (v.kind === 'coaster' && v.cars) for (const c of v.cars) drawArray(coasterCar, mul(mul(translate(c.x, c.y, c.z), rotY(c.yaw)), rotX(-c.pitch)));
   for (const k in SWITCHES) {
@@ -2505,7 +2864,7 @@ function render() {
       continue;
     }
     const m = mul(mul(mul(translate(v.x, v.y, v.z), rotY(v.yaw)), rotX(-v.pitch)), rotZ(v.roll));
-    drawArray(v.type === 'car' ? carModel(v) : v.type === 'bus' ? BUS : v.type === 'plane' ? planeModel(v) : v.model ? shipMesh(v) : boatModel(v), m);
+    drawArray(v.type === 'ski' ? skierModel(v) : v.type === 'car' ? carModel(v) : v.type === 'bus' ? BUS : v.type === 'plane' ? planeModel(v) : v.model ? shipMesh(v) : boatModel(v), m);
   }
   // Rahmen um den Block, auf den du zeigst
   if (target) {
@@ -2579,6 +2938,7 @@ function drawHUD() {
         txt(`🔀 ${a.sw.sw.label}: ${a.sw.sw.div ? 'abbiegen ↗' : 'geradeaus ⬆'}`, sb.x + sb.w / 2, sb.y + sb.h / 2, 14);
       }
     }
+    if (v.type === 'ski') txt(v.run ? `⏱️ ${v.run.t.toFixed(1)} s · 🚩 ${v.run.hit}/${GATES.length} Tore` : skiBest ? `🏆 Rekord: ${skiBest} s` : '🚩 Fahr durch alle Tore!', w / 2, h - 46, 15, '#ffd34d', 'center', 800);
     if (v.type === 'bus') txt(`👥 ${v.riders} Fahrgäste`, w / 2, h - 46, 15, '#ffd34d', 'center', 800);
     if (v.type === 'plane') txt(`Höhe ${Math.max(0, Math.round((v.y - WL) * 2))} m`, w / 2, h - 46, 15, '#ffd34d', 'center', 800);
     if (!touchUI) txt(v.kind === 'bumper' ? 'W Gas · S zurück · A D lenken · E aussteigen' : v.type === 'ride' ? 'Maus zum Umschauen · E aussteigen' : v.type === 'plane' ? 'W Gas · S Bremse · A D lenken · ↑ ↓ steigen/sinken · E aussteigen' : v.type === 'train' ? 'W Gas · S Bremse · T Weiche · E aussteigen' : 'W Gas · S Bremse · A D lenken · E aussteigen', w / 2, h - 70, 13, '#fff', 'center', 700);
