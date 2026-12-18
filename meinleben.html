@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mein Leben</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif; color: #2b2140; overflow: hidden;
+    background: linear-gradient(160deg, #ffe29f, #ffa99f 50%, #c59bff); user-select: none; -webkit-user-select: none;
+  }
+  button { font: inherit; cursor: pointer; border: none; }
+  .app { display: flex; flex-direction: column; height: 100%; max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 8px); gap: 8px; }
+  #home { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 8px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+    font-size: 22px; text-decoration: none; background: rgba(255,255,255,0.6); border-radius: 12px; z-index: 5; }
+  .card { background: rgba(255,255,255,0.88); border-radius: 18px; box-shadow: 0 6px 18px rgba(80, 40, 120, 0.18); }
+  /* Kopf mit Figur und Werten */
+  .head { display: flex; gap: 12px; align-items: center; padding: 10px 12px 10px 54px; }
+  .avatar { font-size: 3.2rem; line-height: 1; filter: drop-shadow(0 4px 4px rgba(0,0,0,0.2)); }
+  .who { flex: 1; min-width: 0; }
+  .who .name { font-weight: 900; font-size: 1.15rem; line-height: 1.15; overflow-wrap: anywhere; }
+  .who .sub { font-size: 0.85rem; opacity: 0.8; font-weight: 700; }
+  .money { font-weight: 900; font-size: 1.15rem; color: #1b7a3a; white-space: nowrap; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 10px 12px; }
+  .stat { font-size: 0.8rem; font-weight: 800; }
+  .bar { height: 10px; background: #eee3f7; border-radius: 99px; overflow: hidden; margin-top: 2px; }
+  .bar i { display: block; height: 100%; border-radius: 99px; transition: width 0.4s; }
+  /* Tagebuch */
+  .log { flex: 1; overflow-y: auto; padding: 10px 12px; -webkit-overflow-scrolling: touch; user-select: text; -webkit-user-select: text; }
+  .year { font-weight: 900; color: #7a3fd0; margin: 10px 0 4px; font-size: 0.95rem; }
+  .year:first-child { margin-top: 0; }
+  .entry { font-size: 0.95rem; line-height: 1.35; padding: 3px 0 3px 4px; }
+  .entry.good { color: #157a3a; } .entry.bad { color: #c0392b; } .entry.big { font-weight: 900; }
+  /* Knöpfe unten */
+  .nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; align-items: end; }
+  .nav button { background: rgba(255,255,255,0.9); border-radius: 14px; padding: 8px 2px 6px; font-size: 0.72rem; font-weight: 800; color: #4a2f7a; box-shadow: 0 4px 10px rgba(80,40,120,0.15); }
+  .nav button b { display: block; font-size: 1.5rem; line-height: 1.1; }
+  .nav button.age { background: linear-gradient(160deg, #2ecc71, #1b9e55); color: #fff; font-size: 0.85rem; padding: 12px 2px 8px; }
+  .nav button.age b { font-size: 1.9rem; }
+  .nav button:active { transform: scale(0.95); }
+  /* Fenster */
+  .overlay { position: fixed; inset: 0; background: rgba(40, 20, 70, 0.5); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .overlay[hidden] { display: none; }
+  .sheet { background: #fff; width: 100%; max-width: 720px; max-height: 86%; overflow-y: auto; border-radius: 22px 22px 0 0; padding: 16px 14px calc(env(safe-area-inset-bottom) + 16px); }
+  .sheet h2 { font-size: 1.3rem; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .sheet h3 { font-size: 0.95rem; color: #7a3fd0; margin: 12px 0 6px; }
+  .close { background: #eee3f7; border-radius: 10px; padding: 6px 12px; font-weight: 900; color: #4a2f7a; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #f7f1fc; margin-bottom: 6px; }
+  .row .ic { font-size: 1.7rem; width: 2.2rem; text-align: center; }
+  .row .tx { flex: 1; min-width: 0; font-size: 0.9rem; }
+  .row .tx b { display: block; font-size: 0.98rem; }
+  .row .tx small { opacity: 0.75; }
+  .act { background: #7a3fd0; color: #fff; border-radius: 10px; padding: 8px 10px; font-weight: 800; font-size: 0.85rem; white-space: nowrap; }
+  .act.green { background: #1b9e55; } .act.red { background: #d64545; }
+  .act:disabled { background: #cfc4dc; color: #fff; cursor: default; }
+  .mini { height: 6px; background: #e3d6f2; border-radius: 99px; overflow: hidden; margin-top: 3px; max-width: 160px; }
+  .mini i { display: block; height: 100%; background: #e84393; }
+  /* Ereignis-Karte */
+  .event { position: fixed; inset: 0; background: rgba(40, 20, 70, 0.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+  .event[hidden] { display: none; }
+  .ecard { background: #fff; border-radius: 22px; padding: 22px 18px 18px; max-width: 420px; width: 100%; text-align: center; animation: pop 0.25s ease-out; }
+  @keyframes pop { from { transform: scale(0.8); opacity: 0; } }
+  .ecard .big { font-size: 3.6rem; }
+  .ecard p { font-size: 1.05rem; margin: 10px 0 16px; line-height: 1.4; font-weight: 600; }
+  .ecard .choices { display: flex; flex-direction: column; gap: 8px; }
+  .ecard .choices button { background: #7a3fd0; color: #fff; border-radius: 14px; padding: 12px; font-weight: 800; font-size: 1rem; }
+  .ecard .choices button:nth-child(2) { background: #e84393; }
+  .ecard .choices button:nth-child(3) { background: #1b9e55; }
+  /* Start */
+  .start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px;
+    background: linear-gradient(160deg, #ffe29f, #ffa99f 50%, #c59bff); }
+  .start[hidden] { display: none; }
+  .start .box { text-align: center; max-width: 440px; width: 100%; }
+  .start h1 { font-size: clamp(2.4rem, 11vw, 4rem); font-weight: 900; color: #fff; text-shadow: 0 4px 0 #7a3fd0, 0 8px 20px rgba(80,40,120,0.4); }
+  .start .tag { font-weight: 800; color: #4a2f7a; margin: 6px 0 16px; }
+  .start input { width: 100%; font: 900 1.2rem system-ui; text-align: center; padding: 12px; border-radius: 14px; border: 3px solid #7a3fd0; outline: none; color: #4a2f7a; }
+  .looks { display: flex; justify-content: center; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  .looks { gap: 6px; }
+  .looks button { font-size: 1.9rem; background: rgba(255,255,255,0.6); border-radius: 14px; padding: 4px 8px; border: 3px solid transparent; }
+  .looks button.on { border-color: #7a3fd0; background: #fff; }
+  .startbtn { width: 100%; background: linear-gradient(160deg, #2ecc71, #1b9e55); color: #fff; font-weight: 900; font-size: 1.3rem; padding: 14px; border-radius: 16px; margin-top: 6px; box-shadow: 0 6px 14px rgba(27,158,85,0.4); }
+  .contbtn { width: 100%; background: #7a3fd0; color: #fff; font-weight: 900; font-size: 1.1rem; padding: 12px; border-radius: 16px; margin-top: 10px; }
+  .best { margin-top: 14px; font-weight: 700; color: #4a2f7a; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<a id="home" href="index.html" aria-label="Zur Spielauswahl">🏠</a>
+<div class="app">
+  <div class="card head">
+    <div class="avatar" id="avatar">👶</div>
+    <div class="who"><div class="name" id="pname"></div><div class="sub" id="psub"></div></div>
+    <div class="money" id="pmoney"></div>
+  </div>
+  <div class="card stats" id="stats"></div>
+  <div class="card log" id="log"></div>
+  <div class="nav">
+    <button data-p="job"><b>💼</b>Schule &amp; Job</button>
+    <button data-p="stuff"><b>🏠</b>Besitz</button>
+    <button class="age" id="ageBtn"><b>🎂</b>+1 Jahr</button>
+    <button data-p="people"><b>❤️</b>Leute</button>
+    <button data-p="fun"><b>🎯</b>Machen</button>
+  </div>
+</div>
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet"></div></div>
+<div class="event" id="event" hidden><div class="ecard" id="ecard"></div></div>
+<div class="start" id="start">
+  <div class="box">
+    <h1>Mein Leben</h1>
+    <div class="tag">Vom Baby bis ins hohe Alter: Wie wird dein Leben?</div>
+    <input id="nameIn" maxlength="16" placeholder="✏️ Wie heißt du?" autocomplete="off" spellcheck="false">
+    <div class="looks" id="looks"></div>
+    <button class="startbtn" id="startBtn">👶 Leben starten</button>
+    <button class="contbtn" id="contBtn" hidden></button>
+    <div class="best" id="bestTxt"></div>
+  </div>
+</div>
+<script>
+// ── Hilfen ──────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const chance = p => Math.random() < p;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const euro = n => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('de-DE') + ' €';
+const SAVE_KEY = 'meinleben', BEST_KEY = 'meinleben-best';
+const NAMES = ['Mia', 'Ben', 'Emma', 'Paul', 'Lina', 'Finn', 'Ella', 'Leon', 'Clara', 'Noah', 'Lea', 'Luis', 'Marie', 'Elias', 'Sophie', 'Felix', 'Hanna',
+  'Jonas', 'Lotta', 'Tim', 'Ida', 'Max', 'Nele', 'Anton', 'Frieda', 'Karl', 'Greta', 'Oskar', 'Zoe', 'Moritz', 'Amelie', 'Theo', 'Luna', 'Henry'];
+const SURNAMES = ['Müller', 'Schmidt', 'Fischer', 'Weber', 'Wagner', 'Becker', 'Hoffmann', 'Koch', 'Richter', 'Klein', 'Wolf', 'Neumann', 'Braun', 'Krüger'];
+const CITIES = ['Köln', 'Hamburg', 'München', 'Berlin', 'Bonn', 'Leipzig', 'Bremen', 'Dresden', 'Stuttgart', 'Kiel'];
+// Aussehen: Gesicht als Kind, Erwachsener und im Alter
+const LOOKS = [['🧒', '🧑', '🧓'], ['👦', '👨', '👴'], ['👧', '👩', '👵'], ['🧒🏽', '🧑🏽', '🧓🏽'], ['👦🏾', '👨🏾', '👴🏾'], ['👧🏻', '👩🏻', '👵🏻']];
+
+// ── Sachen zum Kaufen, Berufe, Haustiere ────────────────────────────
+const HOUSES = [
+  { id: 'zelt', name: 'Zelt im Garten', icon: '⛺', price: 400, happy: 2 },
+  { id: 'wohnung', name: 'Kleine Wohnung', icon: '🏢', price: 90000, happy: 6 },
+  { id: 'haus', name: 'Haus mit Garten', icon: '🏡', price: 320000, happy: 10 },
+  { id: 'villa', name: 'Villa mit Pool', icon: '🏖️', price: 1400000, happy: 16 },
+  { id: 'schloss', name: 'Schloss', icon: '🏰', price: 9000000, happy: 25 },
+];
+const CARS = [
+  { id: 'rad', name: 'Fahrrad', icon: '🚲', price: 300, age: 6 },
+  { id: 'roller', name: 'Motorroller', icon: '🛵', price: 2500, age: 16 },
+  { id: 'klein', name: 'Kleinwagen', icon: '🚗', price: 14000, age: 18, license: true },
+  { id: 'familie', name: 'Familien-Van', icon: '🚐', price: 35000, age: 18, license: true },
+  { id: 'sport', name: 'Sportwagen', icon: '🏎️', price: 150000, age: 18, license: true },
+  { id: 'super', name: 'Supersportwagen', icon: '🏁', price: 1200000, age: 18, license: true },
+  { id: 'heli', name: 'Hubschrauber', icon: '🚁', price: 4000000, age: 21, license: true },
+];
+const PETS = [
+  { kind: 'Hamster', icon: '🐹', price: 40, life: 3 }, { kind: 'Katze', icon: '🐱', price: 300, life: 16 },
+  { kind: 'Hund', icon: '🐶', price: 600, life: 13 }, { kind: 'Papagei', icon: '🦜', price: 1200, life: 40 }, { kind: 'Pferd', icon: '🐴', price: 9000, life: 28 },
+];
+// edu: 1 Schulabschluss, 2 Ausbildung, 3 Abitur, 4 Studium
+const JOBS = [
+  { id: 'pizza', name: 'Pizza-Lieferdienst', icon: '🍕', pay: 19000, edu: 0, smart: 0 },
+  { id: 'baecker', name: 'Bäckerei', icon: '🥐', pay: 26000, edu: 1, smart: 10 },
+  { id: 'kfz', name: 'Auto-Werkstatt', icon: '🔧', pay: 34000, edu: 2, smart: 25 },
+  { id: 'feuer', name: 'Feuerwehr', icon: '🚒', pay: 40000, edu: 2, smart: 30, health: 60 },
+  { id: 'polizei', name: 'Polizei', icon: '🚓', pay: 44000, edu: 2, smart: 40, health: 55 },
+  { id: 'lehrer', name: 'Schule (Lehrer)', icon: '🏫', pay: 56000, edu: 4, smart: 55 },
+  { id: 'it', name: 'Programmieren', icon: '💻', pay: 70000, edu: 3, smart: 65 },
+  { id: 'pilot', name: 'Pilot', icon: '✈️', pay: 95000, edu: 3, smart: 60, health: 70 },
+  { id: 'arzt', name: 'Krankenhaus (Arzt)', icon: '🩺', pay: 110000, edu: 4, smart: 80 },
+  { id: 'astro', name: 'Astronaut', icon: '🚀', pay: 150000, edu: 4, smart: 90, health: 80 },
+  { id: 'fussball', name: 'Fußball-Profi', icon: '⚽', pay: 600000, edu: 0, smart: 0, health: 85, sport: 6, maxAge: 30 },
+  { id: 'star', name: 'Video-Star', icon: '📹', pay: 250000, edu: 0, smart: 0, popular: 85 },
+];
+const EDU = ['keiner', 'Schulabschluss', 'Ausbildung', 'Abitur', 'Studium'];
+
+// ── Das Leben ───────────────────────────────────────────────────────
+let L = null, look = 0, queue = [];
+function newLife(name) {
+  const sur = pick(SURNAMES);
+  L = {
+    name, sur, look, city: pick(CITIES), age: 0, money: 0, alive: true,
+    health: rnd(70, 100), happy: rnd(70, 100), smart: rnd(20, 60), popular: rnd(30, 60),
+    school: '', edu: 0, study: null, job: null, jobYears: 0, bestJob: null, retired: false, license: false, sportYears: 0,
+    houses: [], cars: [], pets: [], partner: null, married: false, kids: [], famous: false,
+    people: [{ name: pick(NAMES.slice(0, 20)) + ' (Mama)', role: 'Mama', icon: '👩', rel: rnd(75, 100), age: rnd(25, 38) },
+             { name: pick(NAMES.slice(0, 20)) + ' (Papa)', role: 'Papa', icon: '👨', rel: rnd(70, 100), age: rnd(26, 40) }],
+    maxAge: rnd(80, 104), done: {}, log: [],
+  };
+  // Mama und Papa bekommen passende Namen
+  L.people[0].name = pick(['Anna', 'Julia', 'Sarah', 'Laura', 'Katrin', 'Nina', 'Sandra']) + ' (Mama)';
+  L.people[1].name = pick(['Thomas', 'Michael', 'Stefan', 'Andreas', 'Markus', 'Daniel', 'Jan']) + ' (Papa)';
+  for (let i = 0; i < rnd(0, 2); i++) L.people.push({ name: pick(NAMES), role: 'Geschwister', icon: pick(['👦', '👧']), rel: rnd(50, 90), age: rnd(0, 6) });
+  L.log.push({ age: 0, items: [] });
+  write(`👶 Du wurdest in ${L.city} geboren! Willkommen auf der Welt, ${name} ${sur}.`, 'big');
+  write(`Deine Eltern heißen ${L.people[0].name.split(' ')[0]} und ${L.people[1].name.split(' ')[0]}.`);
+  const sib = L.people.filter(p => p.role === 'Geschwister');
+  if (sib.length) write(`Du hast ${sib.length === 1 ? 'ein Geschwisterkind' : 'zwei Geschwister'}: ${sib.map(s => s.name).join(' und ')}.`);
+  save(); render();
+}
+function write(text, kind = '') { L.log[L.log.length - 1].items.push({ text, kind }); }
+const change = (stat, n) => { L[stat] = clamp(L[stat] + n, 0, 100); };
+const adult = () => L.age >= 18;
+const face = () => L.age < 3 ? '👶' : LOOKS[L.look][L.age < 16 ? 0 : L.age < 65 ? 1 : 2];
+const house = () => L.houses.map(id => HOUSES.find(h => h.id === id)).sort((a, b) => b.price - a.price)[0];
+
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(L)); } catch (e) {} }
+function stage() {
+  if (L.age < 3) return 'Baby';
+  if (L.age < 6) return 'Kindergarten';
+  if (L.study) return L.study.kind === 'uni' ? 'Studium' : 'Ausbildung';
+  if (L.school) return L.school;
+  if (L.retired) return 'In Rente 🏖️';
+  if (L.job) return JOBS.find(j => j.id === L.job.id).name;
+  return adult() ? 'Ohne Job' : 'Zu Hause';
+}
+
+// ── Ein Jahr älter ──────────────────────────────────────────────────
+function ageUp() {
+  if (!L.alive || queue.length) return;
+  L.age++; L.done = {};
+  L.log.push({ age: L.age, items: [] });
+  for (const p of L.people) p.age++;
+  for (const k of L.kids) k.age++;
+  if (L.partner) L.partner.age++;
+  milestones();
+  money();
+  body();
+  pets();
+  // Ein zufälliges Ereignis pro Jahr, manchmal zwei
+  const pool = EVENTS.filter(e => L.age >= e.min && L.age <= e.max && (!e.if || e.if()));
+  if (pool.length && chance(0.75)) { const e = pick(pool); queue.push(e); }
+  if (pool.length > 3 && chance(0.2)) { const e = pick(pool); if (!queue.includes(e)) queue.push(e); }
+  if (L.alive && (L.health <= 0 || L.age >= L.maxAge + Math.floor((L.health - 50) / 10))) die();
+  save(); render(); nextEvent();
+}
+function milestones() {
+  const a = L.age;
+  if (a === 1) write('🗣️ Du hast dein erstes Wort gesagt: „Mama“!', 'good');
+  if (a === 2) write('🚶 Du kannst jetzt richtig laufen.');
+  if (a === 3) write('🧸 Du kommst in den Kindergarten.');
+  if (a === 6) { L.school = 'Grundschule'; write('🎒 Einschulung! Du gehst jetzt in die Grundschule.', 'big'); }
+  if (a === 10) queue.push(schoolChoice);
+  if (a === 16 && L.school === 'Realschule') { L.school = ''; L.edu = 1; write('📜 Realschulabschluss geschafft!', 'good'); queue.push(afterSchool); }
+  if (a === 18 && L.school === 'Gymnasium') {
+    L.school = '';
+    if (L.smart >= 35 || chance(0.6)) { L.edu = 3; write(`🎓 Abitur bestanden! Note ${L.smart > 80 ? '1,0' : L.smart > 60 ? '1,8' : L.smart > 45 ? '2,5' : '3,3'}.`, 'good'); }
+    else { L.edu = 1; write('😬 Das Abitur hat nicht geklappt, aber du hast einen Schulabschluss.', 'bad'); }
+    queue.push(afterSchool);
+  }
+  if (a === 18) write('🎉 Du bist jetzt volljährig! Jetzt kannst du Führerschein, Auto und Wohnung kaufen.', 'big');
+  if (L.school) change('smart', rnd(1, 4));
+  if (L.study) {
+    L.study.left--;
+    if (L.study.left <= 0) {
+      L.edu = Math.max(L.edu, L.study.kind === 'uni' ? 4 : 2);
+      write(L.study.kind === 'uni' ? '🎓 Studium geschafft! Jetzt kannst du richtig gute Jobs bekommen.' : '📜 Ausbildung fertig! Jetzt bist du Fachkraft.', 'good');
+      L.study = null;
+    } else change('smart', rnd(2, 5));
+  }
+  if (a === 67 && L.job) { write(`👴 Rente! Nach ${L.jobYears} Jahren als ${JOBS.find(j => j.id === L.job.id).name} hörst du auf zu arbeiten.`, 'big'); L.pension = Math.round(L.job.pay * 0.45); L.job = null; L.retired = true; }
+  if (a === 67 && !L.retired) { L.retired = true; L.pension = 14000; write('👴 Du bist jetzt in Rente.'); }
+}
+function money() {
+  if (L.job) {
+    L.money += L.job.pay; L.jobYears++;
+    const j = JOBS.find(j => j.id === L.job.id);
+    if (L.jobYears % 3 === 0 && chance(0.3 + L.smart / 200)) { L.job.pay = Math.round(L.job.pay * 1.15); write(`📈 Beförderung! Du verdienst jetzt ${euro(L.job.pay)} im Jahr.`, 'good'); change('happy', 6); }
+    if (!L.bestJob || L.job.pay > L.bestJob.pay) L.bestJob = { name: j.name, icon: j.icon, pay: L.job.pay };
+    if (j.maxAge && L.age > j.maxAge + 5 && chance(0.4)) { write(`⚽ Deine Karriere als ${j.name} ist zu Ende. Du hörst auf.`); L.job = null; }
+  }
+  if (L.study && L.study.kind === 'aus') L.money += 11000;
+  if (L.retired && L.pension) L.money += L.pension;
+  // Leben kostet Geld: Essen, Miete und Autos
+  if (adult() && !L.study) {
+    const h = house(), costs = (h && h.price > 1000 ? 6000 : 11000) + L.cars.length * 900 + L.kids.filter(k => k.age < 18).length * 4000;
+    L.money -= costs;
+    if (L.money < 0) { change('happy', -8); write(`💸 Du hast Schulden! Du brauchst dringend Geld.`, 'bad'); }
+  }
+  if (L.age === 14 && !L.job) L.money += 50;
+}
+function body() {
+  const a = L.age;
+  if (a > 40) change('health', -rnd(0, 2));
+  if (a > 60) change('health', -rnd(1, 3));
+  if (a > 80) change('health', -rnd(2, 5));
+  const h = house(); if (h) change('happy', Math.round(h.happy / 6));
+  if (L.partner) change('happy', 2);
+  if (L.pets.length) change('happy', 2);
+  if (L.money < 0) change('health', -2);
+  // Freundschaften kühlen ab, wenn man keine Zeit miteinander verbringt
+  for (const p of L.people) p.rel = clamp(p.rel - rnd(1, 4), 0, 100);
+  if (L.partner) {
+    L.partner.rel = clamp(L.partner.rel - rnd(1, 4), 0, 100);
+    if (L.partner.rel < 15 && chance(0.5)) { write(`💔 ${L.partner.name} hat sich von dir getrennt.`, 'bad'); L.partner = null; L.married = false; change('happy', -15); }
+  }
+}
+function pets() {
+  for (const p of [...L.pets]) {
+    p.age++;
+    if (p.age > p.life && chance(0.5)) { L.pets.splice(L.pets.indexOf(p), 1); write(`🌈 Dein ${p.kind} ${p.name} ist alt geworden und eingeschlafen. Du wirst ${p.name} nie vergessen.`, 'bad'); change('happy', -10); }
+  }
+}
+function die() {
+  L.alive = false; queue = [];
+  write(`🕊️ ${L.name} ist mit ${L.age} Jahren friedlich eingeschlafen.`, 'big');
+  const score = Math.round(L.age * 10 + Math.max(0, L.money) / 10000 + L.kids.length * 150 + (L.married ? 200 : 0) + L.people.filter(p => p.role === 'Freund').length * 40 + (L.famous ? 300 : 0) + L.houses.length * 50 + L.cars.length * 30);
+  L.score = score;
+  try { const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null'); if (!b || score > b.score) localStorage.setItem(BEST_KEY, JSON.stringify({ score, name: L.name, age: L.age })); } catch (e) {}
+  queue.push({ end: true });
+}
+
+// ── Ereignisse ──────────────────────────────────────────────────────
+// Eine Karte mit Bild, Text und Antworten; jede Antwort gibt einen Satz fürs Tagebuch zurück
+const schoolChoice = { icon: '🏫', text: () => `Die Grundschule ist vorbei! Auf welche Schule willst du gehen?${L.smart < 45 ? ' (Fürs Gymnasium musst du noch schlauer sein.)' : ''}`,
+  choices: [
+    { label: '📘 Gymnasium (bis 18, mit Abitur)', ok: () => L.smart >= 45, do: () => { L.school = 'Gymnasium'; return '📘 Du gehst jetzt aufs Gymnasium.'; } },
+    { label: '📗 Realschule (bis 16)', do: () => { L.school = 'Realschule'; return '📗 Du gehst jetzt auf die Realschule.'; } },
+  ] };
+const afterSchool = { icon: '🧭', text: () => 'Die Schule ist vorbei. Wie geht es weiter?',
+  choices: [
+    { label: '🎓 Studieren (4 Jahre)', ok: () => L.edu >= 3, do: () => { L.study = { kind: 'uni', left: 4 }; return '🎓 Du studierst jetzt an der Uni!'; } },
+    { label: '🔧 Ausbildung (3 Jahre, mit Lohn)', do: () => { L.study = { kind: 'aus', left: 3 }; return '🔧 Du machst eine Ausbildung.'; } },
+    { label: '💼 Gleich arbeiten gehen', do: () => '💼 Du willst gleich arbeiten. Such dir unter „Schule & Job“ einen Beruf!' },
+  ] };
+const EVENTS = [
+  { min: 2, max: 9, icon: '🎂', text: () => 'Oma schenkt dir zum Geburtstag 50 €!', choices: [{ label: '🐷 Ins Sparschwein', do: () => { L.money += 50; return '🐷 50 € von Oma gespart.'; } }, { label: '🍭 Süßigkeiten kaufen', do: () => { change('happy', 8); change('health', -2); return '🍭 Lecker, aber Bauchweh!'; } }] },
+  { min: 5, max: 60, icon: '💶', text: () => 'Du findest einen 20-€-Schein auf der Straße!', choices: [{ label: '😎 Behalten', do: () => { L.money += 20; return '💶 20 € gefunden.'; } }, { label: '🏛️ Zum Fundbüro bringen', do: () => { change('happy', 4); if (chance(0.4)) { L.money += 50; return '🏅 Die Besitzerin war so froh, dass sie dir 50 € Finderlohn gibt!'; } return '😇 Du hast den Schein abgegeben. Gute Tat!'; } }] },
+  { min: 4, max: 70, icon: '🐶', text: () => 'Ein kleiner Hund läuft dir hinterher und will nicht mehr weg!', choices: [{ label: '🏡 Behalten', do: () => { L.pets.push({ kind: 'Hund', icon: '🐶', name: pick(['Bello', 'Luna', 'Rocky', 'Bruno', 'Keks']), age: 1, life: 13 }); change('happy', 10); return '🐶 Du hast jetzt einen Hund!'; } }, { label: '🏠 Zum Tierheim bringen', do: () => { change('happy', 2); return '🏠 Der Hund ist jetzt im Tierheim gut aufgehoben.'; } }] },
+  { min: 7, max: 17, icon: '😢', text: () => 'Ein Kind aus deiner Klasse wird auf dem Schulhof geärgert.', choices: [{ label: '🦸 Helfen', do: () => { change('popular', 8); change('happy', 5); addFriend(); return '🦸 Du hast geholfen und einen neuen Freund gefunden!'; } }, { label: '🙈 Wegschauen', do: () => { change('happy', -6); return '🙈 Du hast weggeschaut. Fühlt sich nicht gut an.'; } }] },
+  { min: 7, max: 17, icon: '🎭', text: () => 'Die Schule sucht Leute für das Theaterstück!', choices: [{ label: '🎭 Mitspielen', do: () => { if (chance(0.6)) { change('popular', 10); return '👏 Riesen-Applaus! Du warst super.'; } change('happy', -4); return '😅 Du hast deinen Text vergessen… alle haben gelacht.'; } }, { label: '🪑 Lieber zuschauen', do: () => '🪑 Du hast zugeschaut.' }] },
+  { min: 6, max: 16, icon: '🏅', text: () => 'Sportfest in der Schule!', if: () => true, choices: [{ label: '🏃 Alles geben', do: () => { if (L.health > 65 && chance(0.6)) { change('popular', 6); return '🥇 Du hast eine Ehrenurkunde gewonnen!'; } change('health', 2); return '🥉 Nicht gewonnen, aber Spaß gehabt.'; } }, { label: '😴 Krank melden', do: () => { change('popular', -3); return '😴 Du hast geschwänzt.'; } }] },
+  { min: 8, max: 17, icon: '🚌', text: () => 'Klassenfahrt an die Ostsee!', choices: [{ label: '🎒 Mitfahren', do: () => { change('happy', 8); change('popular', 4); return '🌊 Die Klassenfahrt war mega!'; } }, { label: '🏠 Zu Hause bleiben', do: () => { change('happy', -3); return '🏠 Du bist zu Hause geblieben.'; } }] },
+  { min: 10, max: 17, icon: '📝', text: () => 'Morgen ist eine große Mathe-Arbeit!', choices: [{ label: '📚 Den ganzen Abend lernen', do: () => { change('smart', 5); return L.smart > 50 ? '💯 Eine 1! Das Lernen hat sich gelohnt.' : '👍 Eine 3. Immerhin!'; } }, { label: '🎮 Lieber zocken', do: () => { change('happy', 3); change('smart', -2); return '😬 Eine 5… Mama war nicht begeistert.'; } }] },
+  { min: 12, max: 35, icon: '🎤', text: () => 'Du darfst bei einer Talentshow im Fernsehen auftreten!', choices: [{ label: '🎤 Singen', do: () => talent('Singen') }, { label: '🕺 Tanzen', do: () => talent('Tanzen') }, { label: '🙅 Absagen', do: () => '🙅 Du hast abgesagt.' }] },
+  { min: 10, max: 45, icon: '📱', text: () => 'Ein lustiges Video von dir geht im Internet viral!', choices: [{ label: '🎬 Mehr Videos machen', do: () => { change('popular', 12); if (chance(0.3)) { L.famous = true; L.money += 20000; return '🌟 Du bist ein Internet-Star! 20.000 € durch Werbung.'; } return '📈 Viele neue Follower!'; } }, { label: '🙈 Video löschen', do: () => { change('popular', 2); return '🙈 Video gelöscht. Peinlich war es trotzdem.'; } }] },
+  { min: 1, max: 99, icon: '🤧', text: () => 'Du hast eine dicke Erkältung.', choices: [{ label: '🛏️ Im Bett bleiben und Tee trinken', do: () => { change('health', -2); return '🍵 Nach einer Woche bist du wieder fit.'; } }, { label: '🏃 Trotzdem raus', do: () => { change('health', -8); return '🤒 Das war keine gute Idee. Jetzt ist es schlimmer.'; } }] },
+  { min: 6, max: 60, icon: '🚲', text: () => 'Hoppla! Du bist mit dem Fahrrad gestürzt.', choices: [{ label: '🏥 Zum Arzt', do: () => { change('health', -3); return '🩹 Nur ein Kratzer. Pflaster drauf!'; } }, { label: '💪 Ist schon okay', do: () => { if (chance(0.4)) { change('health', -12); return '🦴 Der Arm war doch gebrochen! Jetzt hast du einen Gips.'; } return '💪 Alles gut gegangen.'; } }] },
+  { min: 14, max: 80, icon: '🏡', text: () => 'Neue Nachbarn ziehen nebenan ein.', choices: [{ label: '🍰 Kuchen vorbeibringen', do: () => { addFriend(); change('happy', 4); return '🍰 Die Nachbarn sind total nett. Ihr seid jetzt befreundet!'; } }, { label: '🚪 Tür zu lassen', do: () => '🚪 Du kennst die Nachbarn nicht.' }] },
+  { min: 18, max: 90, icon: '🎟️', text: () => 'Im Supermarkt gibt es Rubbellose für 2 €.', choices: [{ label: '🪙 Eins kaufen', do: () => { L.money -= 2; const r = Math.random(); if (r < 0.01) { L.money += 250000; change('happy', 25); return '🤑 JACKPOT! Du hast 250.000 € gewonnen!!!'; } if (r < 0.15) { L.money += 20; return '🎉 20 € gewonnen!'; } return '😐 Leider eine Niete.'; } }, { label: '🙅 Nein danke', do: () => '🙅 Kein Los gekauft.' }] },
+  { min: 18, max: 80, icon: '🏖️', text: () => 'Ein Reisebüro bietet dir eine Woche Karibik an: 3.000 €.', choices: [{ label: '✈️ Buchen!', do: () => { L.money -= 3000; change('happy', 15); change('health', 4); return '🏝️ Sonne, Strand und Kokosnüsse!'; } }, { label: '🏠 Zu teuer', do: () => '🏠 Dieses Jahr kein Urlaub.' }] },
+  { min: 18, max: 80, icon: '🙏', text: () => { const f = friendOf(); return `${f ? f.name : 'Ein Kumpel'} fragt, ob du 1.000 € leihen kannst.`; }, if: () => L.money > 1000, choices: [{ label: '🤝 Leihen', do: () => { L.money -= 1000; if (chance(0.6)) { L.money += 1200; return '🤝 Du hast das Geld zurückbekommen, sogar mit 200 € Dankeschön!'; } return '😒 Das Geld hast du nie wiedergesehen.'; } }, { label: '🙅 Lieber nicht', do: () => { const f = friendOf(); if (f) f.rel = clamp(f.rel - 15, 0, 100); return '🙅 Du hast nein gesagt.'; } }] },
+  { min: 18, max: 90, icon: '🔧', text: () => 'Dein Auto macht komische Geräusche!', if: () => L.cars.some(c => c !== 'rad'), choices: [{ label: '🔧 In die Werkstatt (800 €)', do: () => { L.money -= 800; return '🔧 Repariert. Brummt wieder wie neu.'; } }, { label: '🎵 Radio lauter drehen', do: () => { if (chance(0.5)) { L.money -= 3000; return '💥 Motorschaden! Die Reparatur kostet 3.000 €.'; } return '🎵 Hat wohl doch nichts gehabt.'; } }] },
+  { min: 25, max: 90, icon: '📜', text: () => 'Eine Tante, die du kaum kanntest, hat dir etwas vererbt!', if: () => chance(0.3), choices: [{ label: '📜 Brief öffnen', do: () => { const n = pick([5000, 20000, 80000, 300000]); L.money += n; return `💰 Du hast ${euro(n)} geerbt!`; } }] },
+  { min: 18, max: 70, icon: '🏃', text: () => 'In deiner Stadt ist ein Marathon. Machst du mit?', choices: [{ label: '🏃 Mitlaufen', do: () => { if (L.health > 70) { change('popular', 5); change('happy', 8); return '🏅 Du hast es ins Ziel geschafft!'; } change('health', -5); return '🥵 Nach 10 km war Schluss. Puh!'; } }, { label: '📣 Anfeuern', do: () => '📣 Du hast die Läufer angefeuert.' }] },
+  { min: 2, max: 99, icon: '🤒', text: () => 'Dein Haustier ist krank!', if: () => L.pets.length, choices: [{ label: '🩺 Zum Tierarzt (300 €)', do: () => { L.money -= 300; return '🩺 Der Tierarzt hat geholfen. Alles wieder gut!'; } }, { label: '🍲 Selbst pflegen', do: () => { if (chance(0.6)) return '🍲 Mit viel Liebe wieder gesund geworden.'; const p = L.pets[0]; p.life = Math.min(p.life, p.age); return '😟 Es geht ihm noch nicht besser…'; } }] },
+  { min: 4, max: 40, icon: '😠', text: () => { const s = L.people.find(p => p.role === 'Geschwister'); return `Du hast dich mit ${s ? s.name : 'deinem Geschwisterkind'} gestritten.`; }, if: () => L.people.some(p => p.role === 'Geschwister'), choices: [{ label: '🤗 Entschuldigen', do: () => { const s = L.people.find(p => p.role === 'Geschwister'); s.rel = clamp(s.rel + 10, 0, 100); return '🤗 Ihr habt euch wieder vertragen.'; } }, { label: '😤 Beleidigt sein', do: () => { const s = L.people.find(p => p.role === 'Geschwister'); s.rel = clamp(s.rel - 15, 0, 100); return '😤 Ihr redet eine Woche nicht miteinander.'; } }] },
+  { min: 6, max: 99, icon: '🛸', text: () => 'Nachts siehst du komische Lichter am Himmel. Ein UFO?!', if: () => chance(0.3), choices: [{ label: '📸 Foto machen', do: () => { if (chance(0.2)) { L.famous = true; change('popular', 15); return '📰 Dein UFO-Foto ist in allen Zeitungen!'; } return '📸 Leider nur unscharf. War wohl ein Flugzeug.'; } }, { label: '🛌 Weiterschlafen', do: () => '🛌 Du hast weitergeschlafen.' }] },
+  { min: 18, max: 66, icon: '📩', text: () => 'Eine andere Firma bietet dir einen Job mit mehr Geld an!', if: () => L.job, choices: [{ label: '💼 Wechseln (+25 %)', do: () => { L.job.pay = Math.round(L.job.pay * 1.25); L.jobYears = 0; return `💼 Neue Firma! Jetzt verdienst du ${euro(L.job.pay)}.`; } }, { label: '🏢 Bleiben', do: () => { change('happy', 2); return '🏢 Du bleibst bei deinen Kollegen.'; } }] },
+  { min: 18, max: 90, icon: '🌪️', text: () => 'Ein Sturm hat dein Dach beschädigt!', if: () => L.houses.some(h => h !== 'zelt'), choices: [{ label: '🔨 Reparieren (5.000 €)', do: () => { L.money -= 5000; return '🔨 Das Dach ist wieder dicht.'; } }, { label: '🪣 Eimer drunterstellen', do: () => { change('happy', -8); return '🪣 Jetzt tropft es bei jedem Regen. Ploppp.'; } }] },
+  { min: 16, max: 45, icon: '💘', text: () => `Auf einer Party lernst du ${L.newCrush = pick(NAMES)} kennen. Ihr versteht euch super!`, if: () => !L.partner, choices: [{ label: '💌 Nach einem Date fragen', do: () => { if (chance(0.65)) { L.partner = { name: L.newCrush, rel: 70, age: L.age + rnd(-2, 2) }; change('happy', 12); return `💕 ${L.newCrush} hat Ja gesagt! Ihr seid jetzt zusammen.`; } change('happy', -5); return `💔 ${L.newCrush} will lieber nur befreundet sein.`; } }, { label: '😳 Zu schüchtern', do: () => '😳 Vielleicht nächstes Mal…' }] },
+  { min: 20, max: 50, icon: '💍', text: () => `${L.partner.name} macht dir einen Heiratsantrag!`, if: () => L.partner && !L.married && L.partner.rel > 60, choices: [{ label: '💍 JA!', do: () => { L.married = true; L.money -= 8000; change('happy', 20); return `💒 Hochzeit mit ${L.partner.name}! Die Feier kostete 8.000 €.`; } }, { label: '⏳ Noch nicht', do: () => { L.partner.rel -= 10; return '⏳ Ihr wartet noch ein bisschen.'; } }] },
+  { min: 22, max: 44, icon: '🍼', text: () => 'Wollt ihr ein Baby bekommen?', if: () => L.married && L.kids.length < 4, choices: [{ label: '👶 Ja!', do: () => { const k = { name: pick(NAMES), age: 0 }; L.kids.push(k); change('happy', 15); return `👶 ${k.name} ist geboren! Du bist jetzt ${L.kids.length > 1 ? 'wieder ' : ''}Mama oder Papa.`; } }, { label: '⏳ Später', do: () => '⏳ Ihr wartet noch.' }] },
+  { min: 30, max: 99, icon: '🎁', text: () => { const k = L.kids[0]; return `${k.name} hat dir zum Geburtstag ein selbst gemaltes Bild geschenkt!`; }, if: () => L.kids.length, choices: [{ label: '🖼️ Aufhängen', do: () => { change('happy', 8); return '🖼️ Das Bild hängt jetzt im Wohnzimmer.'; } }] },
+  { min: 60, max: 99, icon: '👵', text: () => 'Deine Enkel kommen zu Besuch!', if: () => L.kids.some(k => k.age > 25), choices: [{ label: '🍪 Kekse backen', do: () => { change('happy', 10); return '🍪 Die Enkel lieben deine Kekse.'; } }, { label: '📖 Geschichten erzählen', do: () => { change('happy', 8); return '📖 Alle hören gespannt zu, wie es früher war.'; } }] },
+  { min: 55, max: 99, icon: '🩺', text: () => 'Der Arzt sagt, du solltest mehr auf deine Gesundheit achten.', choices: [{ label: '🥗 Gesünder leben', do: () => { change('health', 8); change('happy', -2); return '🥗 Mehr Gemüse, mehr Spazierengehen.'; } }, { label: '🍰 Ach was', do: () => { change('health', -6); change('happy', 3); return '🍰 Ein Stück Torte schadet doch nicht…'; } }] },
+];
+function talent(what) {
+  if (chance(0.25)) { L.famous = true; L.money += 50000; change('popular', 20); return `🌟 Du hast die Show mit ${what} GEWONNEN! 50.000 € und alle kennen dich!`; }
+  if (chance(0.5)) { change('popular', 6); return `👏 Mit ${what} bist du ins Halbfinale gekommen!`; }
+  change('happy', -5); return `😅 Mit ${what} bist du leider in der ersten Runde rausgeflogen.`;
+}
+function addFriend() {
+  const used = new Set([L.name, ...L.people.map(p => p.name)]), free = NAMES.filter(n => !used.has(n));
+  // Wenn alle Vornamen vergeben sind, hilft der erste Buchstabe vom Nachnamen
+  const name = free.length ? pick(free) : `${pick(NAMES)} ${pick(SURNAMES)[0]}.`;
+  L.people.push({ name, role: 'Freund', icon: pick(['🧑', '👦', '👧', '🧒']), rel: rnd(55, 80), age: L.age + rnd(-2, 2) });
+  return name;
+}
+const friendOf = () => L.people.filter(p => p.role === 'Freund').sort((a, b) => b.rel - a.rel)[0];
+
+function nextEvent() {
+  const box = $('event'), card = $('ecard');
+  if (!queue.length) { box.hidden = true; return; }
+  const e = queue[0];
+  if (e.end) { showEnd(); return; }
+  card.innerHTML = `<div class="big">${e.icon}</div><p>${e.text()}</p><div class="choices"></div>`;
+  const ch = card.querySelector('.choices');
+  for (const c of e.choices) {
+    if (c.ok && !c.ok()) continue;
+    const b = document.createElement('button'); b.textContent = c.label;
+    b.onclick = () => { const r = c.do(); queue.shift(); if (r) write(r, /🎉|🥇|💯|🌟|🤑|💰|💕|👏|🏅|📈|💒|👶|🎓/.test(r) ? 'good' : /😬|💔|💥|🦴|😒|🤒|💸|😟/.test(r) ? 'bad' : ''); save(); render(); nextEvent(); };
+    ch.appendChild(b);
+  }
+  box.hidden = false;
+}
+function showEnd() {
+  const card = $('ecard'), h = house();
+  const kids = L.kids.length, friends = L.people.filter(p => p.role === 'Freund').length;
+  card.innerHTML = `<div class="big">🕊️</div><p><b>${L.name} ${L.sur}</b> wurde <b>${L.age} Jahre</b> alt.</p>
+    <p style="text-align:left;font-size:0.95rem">
+    💰 Geld: ${euro(L.money)}<br>
+    ${L.bestJob ? `${L.bestJob.icon} Bester Job: ${L.bestJob.name}<br>` : ''}
+    ${h ? `${h.icon} Zuhause: ${h.name}<br>` : ''}
+    ${L.cars.length ? `🚗 Fahrzeuge: ${L.cars.map(id => CARS.find(c => c.id === id).icon).join(' ')}<br>` : ''}
+    ${L.married ? `💍 Verheiratet mit ${L.partner.name}<br>` : ''}
+    ${kids ? `👶 ${kids} Kind${kids > 1 ? 'er' : ''}<br>` : ''}
+    🤝 ${friends} Freunde${L.famous ? '<br>🌟 Berühmt!' : ''}<br>
+    ⭐ <b>Punkte: ${L.score}</b></p>
+    <div class="choices"><button id="again">👶 Neues Leben</button></div>`;
+  $('event').hidden = false;
+  $('again').onclick = () => { localStorage.removeItem(SAVE_KEY); queue = []; $('event').hidden = true; showStart(); };
+}
+
+// ── Fenster: Schule & Job, Besitz, Leute, Machen ────────────────────
+function row(icon, title, sub, btn) {
+  return `<div class="row"><div class="ic">${icon}</div><div class="tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${btn || ''}</div>`;
+}
+const btn = (label, act, ok = true, cls = '') => `<button class="act ${cls}" data-a="${act}" ${ok ? '' : 'disabled'}>${label}</button>`;
+function openPanel(p) {
+  if (!L || !L.alive) return;
+  const s = $('sheet'); let h = '';
+  const once = k => !L.done[k];
+  if (p === 'job') {
+    h += `<h2>💼 Schule &amp; Job <button class="close" data-a="close">✕</button></h2>`;
+    h += row('🎓', 'Abschluss: ' + EDU[L.edu], L.school ? `Du gehst auf die ${L.school}.` : L.study ? `Noch ${L.study.left} Jahr(e) ${L.study.kind === 'uni' ? 'Studium' : 'Ausbildung'}.` : '');
+    if (L.job) { const j = JOBS.find(j => j.id === L.job.id); h += row(j.icon, j.name, `${euro(L.job.pay)} im Jahr · seit ${L.jobYears} Jahren`, btn('Kündigen', 'quit', true, 'red')); }
+    if (L.retired) h += row('🏖️', 'In Rente', `${euro(L.pension || 0)} Rente im Jahr`);
+    if (!L.study && !L.school && adult() && !L.retired) {
+      if (L.edu >= 3) h += row('🎓', 'Studium beginnen', '4 Jahre an der Uni, danach Top-Jobs', btn('Starten', 'uni', !L.job));
+      if (L.edu >= 1) h += row('🔧', 'Ausbildung beginnen', '3 Jahre, 11.000 € Lohn im Jahr', btn('Starten', 'aus', !L.job));
+      h += `<h3>Jobs</h3>`;
+      for (const j of JOBS) {
+        const need = [];
+        if (j.edu) need.push(EDU[j.edu]);
+        if (j.smart) need.push(`🧠 ${j.smart}`);
+        if (j.health) need.push(`❤️ ${j.health}`);
+        if (j.sport) need.push(`${j.sport} Jahre Sport`);
+        if (j.popular) need.push(`⭐ ${j.popular}`);
+        if (j.maxAge) need.push(`bis ${j.maxAge} Jahre`);
+        const ok = canDo(j);
+        h += row(j.icon, j.name, `${euro(j.pay)} im Jahr${need.length ? ' · braucht: ' + need.join(', ') : ''}`, L.job && L.job.id === j.id ? '' : btn('Bewerben', 'apply:' + j.id, ok && !L.job && once('apply')));
+      }
+      if (!once('apply')) h += `<p style="font-size:0.85rem;opacity:0.7">Du hast dich dieses Jahr schon beworben.</p>`;
+    } else if (!adult()) {
+      h += `<p style="margin-top:10px">Jobs gibt es ab 18. Bis dahin: lernen, lernen, lernen! 📚 ${L.age >= 13 ? 'Unter „Machen“ kannst du Zeitungen austragen.' : ''}</p>`;
+    }
+  }
+  if (p === 'stuff') {
+    h += `<h2>🏠 Besitz <button class="close" data-a="close">✕</button></h2><div style="font-weight:800">💰 ${euro(L.money)}</div>`;
+    h += `<h3>Zuhause</h3>`;
+    for (const x of HOUSES) {
+      const own = L.houses.includes(x.id), ok = L.money >= x.price && (adult() || x.id === 'zelt');
+      h += row(x.icon, x.name, `${euro(x.price)}${own ? ' · gehört dir!' : ''}`, own ? btn(`Verkaufen (${euro(x.price * 0.8)})`, 'sellh:' + x.id, true, 'red') : btn('Kaufen', 'buyh:' + x.id, ok, 'green'));
+    }
+    h += `<h3>Fahrzeuge</h3>`;
+    for (const c of CARS) {
+      const own = L.cars.includes(c.id), ok = L.money >= c.price && L.age >= c.age && (!c.license || L.license);
+      const sub = `${euro(c.price)}${own ? ' · gehört dir!' : ''}${L.age < c.age ? ` · ab ${c.age} Jahren` : c.license && !L.license ? ' · braucht Führerschein' : ''}`;
+      h += row(c.icon, c.name, sub, own ? btn(`Verkaufen (${euro(c.price * 0.6)})`, 'sellc:' + c.id, true, 'red') : btn('Kaufen', 'buyc:' + c.id, ok, 'green'));
+    }
+  }
+  if (p === 'people') {
+    h += `<h2>❤️ Leute <button class="close" data-a="close">✕</button></h2>`;
+    const bar = r => `<div class="mini"><i style="width:${r}%"></i></div>`;
+    if (L.partner) h += row('💑', `${L.partner.name} (${L.married ? 'verheiratet' : 'zusammen'})`, bar(L.partner.rel), btn('Date 💕', 'date', once('date')));
+    L.kids.forEach((k, i) => { h += row(k.age < 3 ? '👶' : k.age < 18 ? '🧒' : '🧑', `${k.name} (Kind, ${k.age} J.)`, '', btn('Spielen', 'kid:' + i, once('kid' + i))); });
+    L.people.forEach((p, i) => { h += row(p.icon, p.name, (p.role === 'Freund' ? 'Freund · ' : '') + bar(p.rel), btn('Zeit verbringen', 'time:' + i, once('time' + i))); });
+    L.pets.forEach((p, i) => { h += row(p.icon, `${p.name} (${p.kind}, ${p.age} J.)`, '', btn('Streicheln', 'pet:' + i, once('pet' + i))); });
+    h += `<h3>Neu</h3>`;
+    if (L.age >= 4) h += row('🤝', 'Freunde finden', 'Geh raus und lern jemanden kennen', btn('Los', 'friend', once('friend')));
+    if (L.age >= 16 && !L.partner) h += row('💘', 'Jemanden kennenlernen', 'Vielleicht wird es Liebe?', btn('Los', 'love', once('love')));
+    if (L.partner && !L.married && L.age >= 18) h += row('💍', 'Heiratsantrag machen', 'Die Hochzeit kostet 8.000 €', btn('Fragen', 'marry', L.money >= 8000 && once('marry')));
+    if (L.married && L.age >= 20 && L.age <= 45 && L.kids.length < 5) h += row('🍼', 'Baby bekommen', '', btn('Ja', 'baby', once('baby')));
+    h += `<h3>Haustier holen</h3>`;
+    for (const pt of PETS) h += row(pt.icon, pt.kind, euro(pt.price), btn('Holen', 'buypet:' + pt.kind, L.age >= 5 && L.money >= pt.price && once('buypet'), 'green'));
+  }
+  if (p === 'fun') {
+    h += `<h2>🎯 Was machst du dieses Jahr? <button class="close" data-a="close">✕</button></h2>`;
+    const acts = [
+      ['🏃', 'Sport machen', 'Gesundheit ⬆️', 'sport', L.age >= 4],
+      ['📚', 'Lernen', 'Schlauer werden ⬆️', 'learn', L.age >= 5],
+      ['🎮', 'Zocken', 'Glück ⬆️, ein bisschen dümmer', 'game', L.age >= 5],
+      ['🩺', 'Zum Arzt', 'Gesundheit ⬆️', 'doc', true],
+      ['📰', 'Zeitungen austragen', '+800 €', 'paper', L.age >= 13 && L.age < 18],
+      ['🎉', 'Party feiern', 'Beliebt ⬆️', 'party', L.age >= 14],
+      ['🚗', 'Führerschein machen', '2.500 €', 'license', L.age >= 17 && !L.license],
+      ['🏖️', 'Urlaub machen', '2.000 €, Glück ⬆️', 'holiday', adult()],
+      ['🎰', 'Lotto spielen', '10 € Einsatz', 'lotto', adult()],
+      ['🧘', 'Meditieren', 'Glück ⬆️', 'zen', L.age >= 12],
+    ];
+    for (const [ic, t, sub, a, ok] of acts) if (ok) h += row(ic, t, sub, btn(L.done[a] ? '✔️' : 'Los', a, once(a) && (a !== 'license' || L.money >= 2500) && (a !== 'holiday' || L.money >= 2000)));
+  }
+  s.innerHTML = h;
+  $('overlay').hidden = false; $('overlay').dataset.p = p;
+}
+function canDo(j) {
+  return L.edu >= j.edu && L.smart >= j.smart && L.health >= (j.health || 0) && L.sportYears >= (j.sport || 0) && L.popular >= (j.popular || 0) && (!j.maxAge || L.age <= j.maxAge);
+}
+function doAction(a) {
+  const [act, arg] = a.split(':');
+  if (act === 'close') { $('overlay').hidden = true; return; }
+  const keep = $('overlay').dataset.p;
+  const say = (t, k) => { write(t, k); };
+  if (act === 'apply') {
+    L.done.apply = 1;
+    const j = JOBS.find(j => j.id === arg);
+    if (chance(0.55 + L.smart / 300 + L.popular / 400)) { L.job = { id: j.id, pay: j.pay }; L.jobYears = 0; say(`${j.icon} Du hast den Job bekommen: ${j.name}!`, 'good'); change('happy', 10); }
+    else say(`📭 Absage von ${j.name}. Nächstes Jahr nochmal versuchen!`, 'bad');
+  }
+  if (act === 'quit') { say(`👋 Du hast gekündigt.`); L.job = null; }
+  if (act === 'uni') { L.study = { kind: 'uni', left: 4 }; say('🎓 Du studierst jetzt!'); }
+  if (act === 'aus') { L.study = { kind: 'aus', left: 3 }; say('🔧 Du machst jetzt eine Ausbildung.'); }
+  if (act === 'buyh') { const x = HOUSES.find(x => x.id === arg); L.money -= x.price; L.houses.push(x.id); change('happy', 8); say(`${x.icon} Du hast gekauft: ${x.name}!`, 'good'); }
+  if (act === 'sellh') { const x = HOUSES.find(x => x.id === arg); L.money += x.price * 0.8; L.houses.splice(L.houses.indexOf(x.id), 1); say(`🪧 ${x.name} verkauft.`); }
+  if (act === 'buyc') { const c = CARS.find(c => c.id === arg); L.money -= c.price; L.cars.push(c.id); change('happy', 6); say(`${c.icon} Neues Fahrzeug: ${c.name}!`, 'good'); }
+  if (act === 'sellc') { const c = CARS.find(c => c.id === arg); L.money += c.price * 0.6; L.cars.splice(L.cars.indexOf(c.id), 1); say(`🪧 ${c.name} verkauft.`); }
+  if (act === 'time') { L.done['time' + arg] = 1; const p = L.people[+arg]; p.rel = clamp(p.rel + rnd(8, 15), 0, 100); change('happy', 3); say(`${p.icon} Schöne Zeit mit ${p.name.split(' (')[0]} verbracht.`); }
+  if (act === 'kid') { L.done['kid' + arg] = 1; change('happy', 5); say(`🧸 Du hast mit ${L.kids[+arg].name} gespielt.`); }
+  if (act === 'pet') { L.done['pet' + arg] = 1; change('happy', 4); say(`${L.pets[+arg].icon} ${L.pets[+arg].name} hat sich gefreut.`); }
+  if (act === 'date') { L.done.date = 1; L.partner.rel = clamp(L.partner.rel + rnd(8, 15), 0, 100); change('happy', 5); say(`💕 Romantisches Date mit ${L.partner.name}.`); }
+  if (act === 'friend') { L.done.friend = 1; if (chance(0.4 + L.popular / 200)) say(`🤝 Neuer Freund: ${addFriend()}!`, 'good'); else say('😶 Heute hat es nicht geklappt mit neuen Freunden.'); }
+  if (act === 'love') { L.done.love = 1; if (chance(0.45 + L.popular / 300)) { L.partner = { name: pick(NAMES), rel: 65, age: L.age + rnd(-3, 3) }; change('happy', 12); say(`💕 Du bist jetzt mit ${L.partner.name} zusammen!`, 'good'); } else say('💔 Diesmal hat es nicht gefunkt.'); }
+  if (act === 'marry') { L.done.marry = 1; if (L.partner.rel > 55 || chance(0.4)) { L.married = true; L.money -= 8000; change('happy', 20); say(`💒 Hochzeit mit ${L.partner.name}!`, 'good'); } else { L.partner.rel -= 10; say(`😬 ${L.partner.name} hat Nein gesagt… noch nicht.`, 'bad'); } }
+  if (act === 'baby' && L.kids.length < 5) { L.done.baby = 1; const k = { name: pick(NAMES), age: 0 }; L.kids.push(k); change('happy', 15); say(`👶 ${k.name} ist geboren!`, 'good'); }
+  if (act === 'buypet') { L.done.buypet = 1; const t = PETS.find(p => p.kind === arg); L.money -= t.price; const name = pick(['Flocke', 'Krümel', 'Sternchen', 'Rocky', 'Luna', 'Max', 'Bella', 'Pünktchen', 'Kiwi']); L.pets.push({ kind: t.kind, icon: t.icon, name, age: 0, life: t.life }); change('happy', 8); say(`${t.icon} Dein neues Haustier: ${t.kind} ${name}!`, 'good'); }
+  const fun = {
+    sport: () => { change('health', rnd(3, 6)); L.sportYears++; return '🏃 Du hast viel Sport gemacht.'; },
+    learn: () => { change('smart', rnd(3, 7)); return '📚 Fleißig gelernt.'; },
+    game: () => { change('happy', rnd(3, 6)); change('smart', -1); return '🎮 Stundenlang gezockt!'; },
+    doc: () => { change('health', rnd(2, 6)); if (adult()) L.money -= 50; return '🩺 Beim Arzt gewesen.'; },
+    paper: () => { L.money += 800; return '📰 800 € mit Zeitungen verdient.'; },
+    party: () => { change('popular', rnd(3, 7)); change('happy', 3); return '🎉 Super Party!'; },
+    license: () => { L.money -= 2500; if (chance(0.75)) { L.license = true; return '🪪 Führerschein bestanden!'; } return '😬 Durch die Prüfung gefallen. Das Geld ist weg.'; },
+    holiday: () => { L.money -= 2000; change('happy', 10); change('health', 3); return `🏖️ Urlaub in ${pick(['Italien', 'Spanien', 'Griechenland', 'Dänemark', 'Japan', 'Kanada'])}!`; },
+    lotto: () => { L.money -= 10; if (Math.random() < 0.004) { L.money += 2000000; change('happy', 30); return '🤑🤑 LOTTO-GEWINN! 2 MILLIONEN EURO!'; } return '🎰 Keine Richtigen. Nächstes Mal!'; },
+    zen: () => { change('happy', rnd(3, 6)); change('health', 1); return '🧘 Ganz entspannt.'; },
+  };
+  if (fun[act]) { L.done[act] = 1; const r = fun[act](); say(r, /bestanden|LOTTO/.test(r) ? 'good' : /😬/.test(r) ? 'bad' : ''); }
+  save(); render(); openPanel(keep);
+}
+$('sheet').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) doAction(b.dataset.a); });
+$('overlay').addEventListener('click', e => { if (e.target === $('overlay')) $('overlay').hidden = true; });
+document.querySelectorAll('.nav [data-p]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.p)));
+$('ageBtn').addEventListener('click', ageUp);
+addEventListener('keydown', e => { if (e.key === ' ' && $('start').hidden && $('event').hidden && $('overlay').hidden) { e.preventDefault(); ageUp(); } if (e.key === 'Escape') $('overlay').hidden = true; });
+
+// ── Anzeigen ────────────────────────────────────────────────────────
+function render() {
+  if (!L) return;
+  $('avatar').textContent = face();
+  $('pname').textContent = `${L.name} ${L.sur}`;
+  $('psub').textContent = `${L.age} Jahre · ${stage()}`;
+  $('pmoney').textContent = euro(L.money);
+  $('pmoney').style.color = L.money < 0 ? '#c0392b' : '#1b7a3a';
+  const st = [['❤️ Gesundheit', L.health, '#e74c3c'], ['😊 Glück', L.happy, '#f1c40f'], ['🧠 Schlau', L.smart, '#3498db'], ['⭐ Beliebt', L.popular, '#e84393']];
+  $('stats').innerHTML = st.map(([n, v, c]) => `<div class="stat">${n} <span style="float:right">${v}</span><div class="bar"><i style="width:${v}%;background:${c}"></i></div></div>`).join('');
+  $('log').innerHTML = L.log.map(y => `<div class="year">${y.age === 0 ? '👶 Geburt' : `🎂 ${y.age} Jahre`}</div>` + (y.items.length ? y.items.map(i => `<div class="entry ${i.kind}">${i.text}</div>`).join('') : '<div class="entry" style="opacity:0.6">Ein ruhiges Jahr.</div>')).join('');
+  $('log').scrollTop = $('log').scrollHeight;
+  $('ageBtn').disabled = !L.alive;
+}
+
+// ── Start ───────────────────────────────────────────────────────────
+function showStart() {
+  $('start').hidden = false;
+  $('looks').innerHTML = LOOKS.map((l, i) => `<button data-l="${i}" class="${i === look ? 'on' : ''}">${l[0]}</button>`).join('');
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
+  const cont = $('contBtn');
+  if (saved && saved.alive) { cont.hidden = false; cont.textContent = `▶ Weiterspielen: ${saved.name}, ${saved.age} Jahre`; cont.onclick = () => { L = saved; queue = []; $('start').hidden = true; render(); }; }
+  else cont.hidden = true;
+  let best = null; try { best = JSON.parse(localStorage.getItem(BEST_KEY)); } catch (e) {}
+  $('bestTxt').textContent = best ? `🏆 Bestes Leben: ${best.name}, ${best.age} Jahre, ${best.score} Punkte` : '';
+}
+$('looks').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; look = +b.dataset.l; showStart(); });
+$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('startBtn').click(); });
+$('startBtn').addEventListener('click', () => {
+  const name = $('nameIn').value.trim() || pick(NAMES);
+  queue = []; $('start').hidden = true; newLife(name);
+});
+showStart();
+</script>
+</body>
+</html>

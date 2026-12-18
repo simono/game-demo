@@ -84,6 +84,8 @@
   .jump      { --bg: linear-gradient(160deg, #ffb43b, #d6453b); --glow: #ffb43b; }
   .blocks    { --bg: linear-gradient(160deg, #5cae4a, #7a5233); --glow: #8fd16a; }
   .police    { --bg: linear-gradient(160deg, #2f5fd0, #0f1f5c); --glow: #4da3ff; }
+  .leben     { --bg: linear-gradient(160deg, #ffa99f, #9b59f6); --glow: #ff9ff3; }
+  .speed     { --bg: linear-gradient(160deg, #ff9f1a, #e63946); --glow: #ffb43b; }
   .pvp       { --bg: linear-gradient(160deg, #7b3fe4, #2b9bd6); --glow: #b07bff; }
   footer { text-align: center; margin-top: 30px; opacity: 0.55; font-size: 0.85rem; }
   @media (prefers-reduced-motion: reduce) { .glow, .floaters span, h1, a.game:hover .icon { animation: none; } }
@@ -101,6 +103,8 @@
     <button class="chip" data-cat="sport" aria-pressed="false">⚽ Sport</button>
     <button class="chip" data-cat="action" aria-pressed="false">💥 Action</button>
     <button class="chip" data-cat="huepfen" aria-pressed="false">🏃 Hüpfen</button>
+    <button class="chip" data-cat="rennen" aria-pressed="false">🏎️ Rennen</button>
+    <button class="chip" data-cat="leben" aria-pressed="false">🏡 Leben</button>
     <button class="chip" data-cat="fliegen" aria-pressed="false">✈️ Fliegen</button>
     <button class="chip" data-cat="raetsel" aria-pressed="false">🧩 Rätsel</button>
     <button class="chip" data-cat="bauen" aria-pressed="false">🧱 Bauen</button>
@@ -113,6 +117,24 @@
       <div class="desc">Fußball mit WM, EM, Karriere und deinem Lieblingsverein</div>
       <div class="by">🎨 von Jonas</div>
       <div class="tag">⚽ Sport</div>
+      <div class="badge last">▶ Zuletzt gespielt</div>
+    </a>
+    <a class="game leben" href="meinleben.html" data-cat="leben">
+      <div class="badge new">NEU</div>
+      <div class="icon">🏡</div>
+      <div class="name">Mein Leben</div>
+      <div class="desc">Vom Baby bis ins hohe Alter: Beruf, Haus, Autos, Familie und Überraschungen</div>
+      <div class="by">🎨 von Jonas</div>
+      <div class="tag">🏡 Leben</div>
+      <div class="badge last">▶ Zuletzt gespielt</div>
+    </a>
+    <a class="game speed" href="speedking.html" data-cat="rennen">
+      <div class="badge new">NEU</div>
+      <div class="icon">🏎️</div>
+      <div class="name">Speed King</div>
+      <div class="desc">Kart-Rennen gegen 7 Fahrer, mit Turbo, Ölfleck und Blitzball</div>
+      <div class="by">🎨 von Jonas</div>
+      <div class="tag">🏎️ Rennen</div>
       <div class="badge last">▶ Zuletzt gespielt</div>
     </a>
     <a class="game pvp" href="pvpmaster.html" data-cat="action">
@@ -183,7 +205,7 @@ const LAST_KEY = 'spielhalle-last';
 
 // Schwebende Spiele-Symbole im Hintergrund
 const floaters = document.querySelector('.floaters');
-['⚽', '🚀', '🎁', '✈️', '🏃', '🪂', '🏆', '⭐', '🎮', '🔔', '🚓', '🧱'].forEach((e, i) => {
+['⚽', '🚀', '🎁', '✈️', '🏃', '🪂', '🏆', '⭐', '🎮', '🔔', '🚓', '🧱', '🏎️', '🏡'].forEach((e, i) => {
   const s = document.createElement('span');
   s.textContent = e;
   s.style.left = `${(i * 10 + 3) % 100}%`;
