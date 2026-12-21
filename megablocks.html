@@ -191,6 +191,10 @@ const HOUSES = [
 // Geheimbasis unter dem blau-weißen Hochhaus: Aufzug in der Ecke, Tunnel nach Süden bis ins Tal.
 // Nicht weiter nach Osten, dort kommt die Treppe vom U-Bahnhof Mitte herauf; der Tunnel läuft zwischen zwei Brückenpfeilern durch.
 const BASE = { x0: 36, x1: 50, z0: 55, z1: 66, y: 10 }, LIFT = { x: 42, z: 57, stop: 59.4 }, BTUN = { x0: 38, x1: 41 }, DOOR = { cells: [] };
+// Wände, Boden und Decke von Basis und Tunnel kann man nicht abbauen, sonst wäre die Basis nicht mehr geheim
+const LOCKED = new Set();
+// Gesunkenes Schiff mit Schatzkiste auf dem Grund des Hafenbeckens, nur mit dem U-Boot zu finden
+const WRECK = { x: 151, z: 62, y: 4 };
 // Geheimer Hubschrauberlandeplatz auf dem Dach: hinter einer Brüstung versteckt, Lichter nur an, wenn der Hubschrauber fliegt
 const ROOF = { y: CITY.y + 15, x: 42.5, z: 60.8 };
 // Schneeberg im Süden hinter dem Flughafen: Seilbahn auf den Gipfel, Skipiste mit Toren hinunter, Straße im Tunnel darunter
@@ -233,6 +237,8 @@ function generate() {
   for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
     let h = 5 + fbm(x, z) * 27;
     h -= Math.max(0, 13 - Math.hypot(x - LAKE.x, z - LAKE.z) / 2.1);
+    // der See reicht nach Westen bis an die Stadt, damit die Palmeninsel richtig im Wasser liegt; Strand mit Kiosk und U-Bahn-Eingang bleibt
+    h -= Math.max(0, 14 - Math.hypot(x - 80, z - 64) / 1.3) * clamp(rectDist(x, z, { x0: 70, x1: 87, z0: 54, z1: 67 }) / 4, 0, 1);
     h = Math.max(h, mountainH(x, z));
     if (z > 208) h -= (z - 208) * 1.5;
     heights[z * SX + x] = clamp(fl(h), 3, SY - 8);
@@ -318,6 +324,7 @@ function generate() {
   buildAirport();
   buildHarbor();
   buildLake();
+  buildIsle();
   buildPark();
   buildFlume();
   buildCity();
@@ -350,7 +357,28 @@ function generate() {
   buildStadium();
   buildPool();
   buildServices();
+  buildWreck();
   SPAWN = { x: 64.5, z: 30.5, y: plazaH };
+}
+function buildWreck() {
+  const { x, z } = WRECK;
+  let y = WL - 1;
+  while (y > 1 && get(x, y, z) === WATER) y--;
+  const y0 = y + 1;
+  WRECK.y = y0;
+  // schräg liegender Rumpf aus Brettern, an einer Seite aufgebrochen
+  for (let dz = -4; dz <= 4; dz++) for (let dx = -2; dx <= 2; dx++) {
+    const tip = Math.abs(dz) === 4 && Math.abs(dx) > 0, side = Math.abs(dx) === 2 || Math.abs(dz) === 4;
+    if (tip) continue;
+    setRaw(x + dx, y0, z + dz, PLANKS);
+    if (side && !(dx === 2 && dz >= 0 && dz <= 2)) setRaw(x + dx, y0 + 1, z + dz, PLANKS);
+    if (dx === -2 && Math.abs(dz) < 3) setRaw(x + dx, y0 + 2, z + dz, PLANKS);
+  }
+  // umgekippter Mast
+  for (let k = 0; k < 5; k++) setRaw(x + 3 + k, y0, z - 1 + (k > 2 ? 1 : 0), LOG);
+  // Schatzkiste und verstreutes Gold
+  setRaw(x, y0 + 1, z, GOLD); setRaw(x - 1, y0 + 1, z, PLANKS); setRaw(x + 1, y0 + 1, z, PLANKS);
+  for (const [dx, dz] of [[1, 2], [-1, -2], [4, 3], [3, -3]]) setRaw(x + dx, y0 + (Math.abs(dx) > 2 ? 0 : 1), z + dz, GOLD);
 }
 // ── Bahnstrecke ─────────────────────────────────────────────────────
 // Hochbahn auf fester Höhe: Brücken über Täler, Tunnel durch Berge.
@@ -408,9 +436,10 @@ const NEW_STATIONS = [
   { seg: 'UF', at: [96, 168], name: 'Schneeberg', toward: [96, 158], from: 5, to: -21, stairAt: -6, along: true },
   { seg: 'BM', at: [127.5, 170], name: 'Schneeberg', toward: [135, 170], from: 6, to: -14, stairAt: -4 },
   { seg: 'UF', at: [50, 140], name: 'Terminal', toward: [50, 120], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'C1', at: [94, 70], name: 'Insel', toward: [100, 70], from: 6, to: -12, stairAt: -4, along: true },
   { seg: 'UC', at: [62, 74], name: 'Mitte', toward: [40, 64], from: 5, to: -21, stairAt: -4 },
 ];
-const STATIONS = [{ seg: 'M2', idx: nearestIdx('M2', 64, 6.5), name: 'Bahnhof', toward: [64, 20], mid: -9 }, { seg: 'BB2', idx: nearestIdx('BB2', 62, 120), name: 'Flughafen', toward: [62, 127], mid: -12 }];
+const STATIONS = [{ seg: 'M2', idx: nearestIdx('M2', 64, 6.5), name: 'Hauptbahnhof', toward: [64, 20], mid: -9 }, { seg: 'BB2', idx: nearestIdx('BB2', 62, 120), name: 'Flughafen', toward: [62, 127], mid: -12 }];
 for (const d of NEW_STATIONS) STATIONS.push({ seg: d.seg, idx: nearestIdx(d.seg, d.at[0], d.at[1]), name: d.name, def: d, toward: d.toward, mid: (d.from + d.to) / 2 });
 const nextSeg = name => { const n = SEGS[name].next, sw = SWITCHES[n]; return sw ? (sw.div ? sw.turn : sw.straight) : n; };
 // Signal steht neben der Weiche, auf der Seite weg vom Abzweig
@@ -467,6 +496,74 @@ function buildTrack(plazaH) {
     fillDown(x, Y - 2 - k, z, STONE);
     for (let y = Y - 1 - k; y <= Y + 3 - k; y++) setRaw(x, y, z, AIR);
   }
+  buildHbf(plazaH, fillDown);
+}
+// Hauptbahnhof bei der Polizei: Glashalle über dem Gleis, zweiter Bahnsteig im Norden, Fußgängerbrücke, Uhrturm am Platz
+const HBF = { x0: 34, x1: 78, z0: 1, z1: 11 }, CLOCK = { x: 74.5, z: 13.5, y: TRACK.y + 10.5 };
+const hbfRoof = z => TRACK.y + 9 + Math.round(3 * (1 - ((z - 6) / 5.5) ** 2));
+function buildHbf(plazaH, fillDown) {
+  const Y = TRACK.y, { x0, x1, z0, z1 } = HBF;
+  // innen frei bis unters Dach
+  for (let x = x0; x <= x1; x++) for (let z = z0 + 1; z <= z1; z++) for (let y = Y; y < hbfRoof(z); y++) if (!(z === 11 && x >= 69 && x <= 71)) setRaw(x, y, z, AIR);
+  // Bahnsteig 2 im Norden, Bahnsteig 1 bis z 11 verbreitert (nicht über der Treppe zum Platz)
+  for (let x = 36; x <= 74; x++) {
+    for (let z = 2; z <= 4; z++) fillDown(x, Y - 1, z, z === 4 ? WHITE : STONE);
+    if (x < 69 || x > 71) fillDown(x, Y - 1, 11, STONE);
+  }
+  for (const x of [38, 50, 62, 73]) { setRaw(x, Y, 2, WHITE); setRaw(x, Y + 1, 2, WHITE); setRaw(x, Y + 2, 2, LAMP); }
+  // Nordwand: Ziegel unten, große Fenster, weiße Pfeiler
+  for (let x = x0; x <= x1; x++) for (let y = Y - 1; y < hbfRoof(z0); y++) {
+    const post = (x - x0) % 6 === 0;
+    setRaw(x, y, z0, y <= Y ? BRICK : post || y === hbfRoof(z0) - 1 ? WHITE : GLASS);
+  }
+  for (let x = x0; x <= x1; x++) fillDown(x, Y - 1, z0, BRICK);
+  // Südseite offen zum Platz: Säulen und ein Balken für das große Schild
+  for (const x of [35, 47, 55, 63, 75]) { fillDown(x, Y - 1, z1, STONE); for (let y = Y; y < hbfRoof(z1); y++) setRaw(x, y, z1, WHITE); }
+  for (let x = x0; x <= x1; x++) for (let y = Y + 7; y < hbfRoof(z1); y++) setRaw(x, y, z1, WHITE);
+  // Gewölbtes Glasdach mit weißen Rippen, Lampen in der Mitte, weiße Bögen an beiden Enden
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+    const end = x === x0 || x === x1;
+    setRaw(x, hbfRoof(z), z, end || x % 4 === 0 || z === z0 || z === z1 ? WHITE : z === 6 && x % 8 === 2 ? LAMP : GLASS);
+    if (end) setRaw(x, hbfRoof(z) - 1, z, WHITE);
+  }
+  // Fußgängerbrücke über das Gleis, Treppen auf beiden Bahnsteigen
+  for (let z = 2; z <= 11; z++) for (let x = 37; x <= 39; x++) {
+    const span = z >= 4 && z <= 9;
+    if (span && x !== 38) { setRaw(x, Y + 5, z, WHITE); setRaw(x, Y + 6, z, GLASS); }
+    else setRaw(x, Y + 5, z, WHITE);
+  }
+  for (const zs of [[2, 3], [10, 11]]) for (const z of zs) {
+    setRaw(40, Y + 5, z, WHITE);
+    for (let k = 1; k <= 5; k++) for (let y = Y; y <= Y - 1 + k; y++) setRaw(46 - k, y, z, y === Y - 1 + k ? WHITE : STONE);
+  }
+  // Kiosk und Bänke auf Bahnsteig 1
+  for (let x = 58; x <= 61; x++) { setRaw(x, Y, 11, PLANKS); setRaw(x, Y + 1, 11, x === 58 || x === 61 ? PLANKS : GLASS); setRaw(x, Y + 2, 11, RED); setRaw(x, Y + 2, 10, RED); }
+  for (const x of [50, 51, 66, 67]) setRaw(x, Y, 11, PLANKS);
+  // Uhrturm auf dem Platz neben der Treppe
+  const tx = fl(CLOCK.x), tz = fl(CLOCK.z);
+  for (let y = plazaH; y <= Y + 12; y++) for (let x = tx - 1; x <= tx + 1; x++) for (let z = tz - 1; z <= tz + 1; z++)
+    setRaw(x, y, z, y === Y + 8 || y === Y + 12 ? WHITE : y >= Y + 9 ? WHITE : (x === tx && z === tz + 1 && y < plazaH + 2) ? AIR : BRICK);
+  for (let x = tx - 1; x <= tx + 1; x++) for (let z = tz - 1; z <= tz + 1; z++) setRaw(x, Y + 13, z, BLUE);
+  setRaw(tx, Y + 14, tz, BLUE); setRaw(tx, Y + 15, tz, LAMP);
+}
+// Uhr am Turm: vier Zifferblätter, die Zeiger zeigen die Uhrzeit im Spiel
+function clockMesh() {
+  const o = [], h = tod * 24, face = Object.assign([1.05, 1.02, 0.92], { glow: true }), ink = [0.1, 0.1, 0.12], gold = [0.95, 0.75, 0.2];
+  for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    const tx = nz, tz = -nx;
+    const box = (u, v, d, hu, hv, hd, col) => {
+      const cx = CLOCK.x + tx * u + nx * (1.5 + d), cz = CLOCK.z + tz * u + nz * (1.5 + d), cy = CLOCK.y + v;
+      const ex = Math.abs(tx) * hu + Math.abs(nx) * hd, ez = Math.abs(tz) * hu + Math.abs(nz) * hd;
+      vbox(o, cx - ex, cy - hv, cz - ez, cx + ex, cy + hv, cz + ez, col);
+    };
+    box(0, 0, 0.02, 1.3, 1.3, 0.02, gold);
+    box(0, 0, 0.05, 1.18, 1.18, 0.02, face);
+    for (let k = 0; k < 12; k++) { const a = k / 12 * 2 * Math.PI, r = 0.98, big = k % 3 === 0 ? 0.09 : 0.05; box(Math.sin(a) * r, Math.cos(a) * r, 0.08, big, big, 0.02, ink); }
+    for (const [a, len, w] of [[(h % 12) / 12 * 2 * Math.PI, 0.6, 0.07], [(h % 1) * 2 * Math.PI, 0.92, 0.05]])
+      for (let r = 0; r <= len; r += 0.06) box(Math.sin(a) * r, Math.cos(a) * r, 0.1, w, w, 0.02, ink);
+    box(0, 0, 0.12, 0.09, 0.09, 0.02, gold);
+  }
+  return o;
 }
 const hard = id => id && id !== WATER && id !== LEAVES && id !== LOG;
 // Tunnel mit Steinwänden, damit kein Wasser und keine Höhle hineinschaut
@@ -673,6 +770,11 @@ function buildBase() {
     for (let dy = 0; dy <= 1; dy++) for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if ((dy === 0 || !a || !c) && get(x + a, y + t + dy - 1, z + c) === AIR) setRaw(x + a, y + t + dy - 1, z + c, LEAVES);
   }
   DOOR.x = (T.x0 + T.x1 + 1) / 2; DOOR.z = last.z + 0.5; DOOR.open = false;
+  const lock = (x, y, z) => { if (get(x, y, z) !== AIR) LOCKED.add(idx(x, y, z)); };
+  for (let z = B.z0; z <= B.z1; z++) for (let x = B.x0; x <= B.x1; x++) for (let y = Y - 1; y <= Y + 5; y++)
+    if (y === Y - 1 || y === Y + 5 || x === B.x0 || x === B.x1 || z === B.z0 || z === B.z1) lock(x, y, z);
+  for (const z in roof) for (let x = T.x0 - 1; x <= T.x1 + 1; x++) for (let y = roof[z] - 6; y <= roof[z] - 1; y++) lock(x, y, +z);
+  for (const c of DOOR.cells) lock(c.x, c.y, c.z);
 }
 function buildStadium() {
   const S = STADIUM, P = PITCH, Y = S.y, I = { x0: P.x0 - 2, x1: P.x1 + 2, z0: P.z0 - 1, z1: P.z1 + 1 }, mx = (P.x0 + P.x1) / 2, mz = (P.z0 + P.z1) / 2;
@@ -847,6 +949,35 @@ function buildAutobahn(plazaH) {
 }
 // Am See: Insel mit Leuchtturm, Bootssteg, Sonnenschirme und Kiosk am Strand
 const ISLAND = { x: 102, z: 62 };
+// Palmeninsel im See um den Leuchtturm; die Abkürzung Ost fährt drüber und hält am Bahnhof Insel
+const ISLE = { x: 100, z: 71, rx: 9, rz: 8 };
+const inIsle = (x, z, m = 0) => ((x + 0.5 - ISLE.x) / (ISLE.rx + m)) ** 2 + ((z + 0.5 - ISLE.z) / (ISLE.rz + m)) ** 2 <= 1;
+function buildIsle() {
+  for (let z = ISLE.z - ISLE.rz; z <= ISLE.z + ISLE.rz; z++) for (let x = ISLE.x - ISLE.rx; x <= ISLE.x + ISLE.rx; x++) {
+    if (!inIsle(x, z)) continue;
+    for (let y = 1; y < WL; y++) if (get(x, y, z) === WATER) setRaw(x, y, z, y < WL - 2 ? DIRT : SAND);
+    if (get(x, WL, z) === AIR) setRaw(x, WL, z, inIsle(x, z, -2.2) ? GRASS : SAND);
+    heights[z * SX + x] = Math.max(heights[z * SX + x], WL + 1);
+    // unter dem Bahnsteig frei lassen, dort tragen Pfeiler
+    if (x >= 95 && x <= 100) clearTop[z * SX + x] = WL + 4;
+  }
+  for (let z = 60; z <= 78; z += 6) for (const x of [97, 99]) for (let y = WL + 1; y <= TRACK.y - 2; y++) setRaw(x, y, z, BRICK);
+  // Palmen
+  for (const [x, z, t] of [[104, 72, 5], [107, 69, 4], [101, 77, 5], [106, 75, 4]]) {
+    for (let k = 0; k < t; k++) setRaw(x + (k > 2 ? 1 : 0), WL + 1 + k, z, LOG);
+    const tx = x + (t > 3 ? 1 : 0), ty = WL + t;
+    setRaw(tx, ty + 1, z, LEAVES);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { setRaw(tx + dx, ty + 1, z + dz, LEAVES); setRaw(tx + dx * 2, ty, z + dz * 2, LEAVES); }
+  }
+  // Strandhütte mit Strohdach
+  for (let y = WL + 1; y <= WL + 3; y++) for (let z = 66; z <= 68; z++) for (let x = 106; x <= 108; x++) {
+    const edge = x === 106 || x === 108 || z === 66 || z === 68;
+    setRaw(x, y, z, y === WL + 3 ? SAND : !edge ? AIR : x === 106 && z === 67 && y < WL + 3 ? AIR : PLANKS);
+  }
+  // Lagerfeuer und Schatzkiste am Strand
+  setRaw(103, WL + 1, 78, LOG); setRaw(103, WL + 2, 78, LAMP);
+  setRaw(108, WL + 1, 73, GOLD);
+}
 function buildLake() {
   const top = (x, z) => { for (let y = SY - 2; y > 0; y--) if (get(x, y, z) && get(x, y, z) !== LEAVES && get(x, y, z) !== LOG) return y + 1; return 0; };
   for (let z = ISLAND.z - 4; z <= ISLAND.z + 4; z++) for (let x = ISLAND.x - 4; x <= ISLAND.x + 4; x++) {
@@ -867,9 +998,9 @@ function buildLake() {
   }
   for (const z of [63, 65]) { setRaw(93, WL + 1, z, LOG); setRaw(93, WL + 2, z, LAMP); }
   // Sonnenschirme und Kiosk auf dem Sand
-  for (const [x, z, c] of [[84, 58, RED], [80, 70, BLUE], [86, 69, RED]]) {
+  for (const [x, z, c] of [[79, 56, RED], [84, 61, BLUE], [86, 66, RED]]) {
     const y = top(x, z);
-    if (!y || y > WL + 4) continue;
+    if (!y || y > WL + 4 || get(x, y - 1, z) === WATER) continue;
     setRaw(x, y, z, LOG); setRaw(x, y + 1, z, LOG);
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) setRaw(x + dx, y + 2, z + dz, (dx + dz) % 2 ? WHITE : c);
   }
@@ -1170,7 +1301,7 @@ function persist() {
   saveTimer = setTimeout(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(edits)); } catch (e) {} }, 800);
 }
 generate();
-for (const k in edits) world[+k] = edits[k];
+for (const k in edits) { if (LOCKED.has(+k)) delete edits[k]; else world[+k] = edits[k]; }
 world.forEach((id, i) => { if (id === LAMP) lamps.add(i); });
 
 // ── Tag und Nacht ───────────────────────────────────────────────────
@@ -1476,6 +1607,7 @@ function buildSigns() {
   // Seilbahn: Schild quer zum Seil an beiden Stationen
   cableBoard().forEach(b => { const c = Math.cos(CABLE.yaw), sn = Math.sin(CABLE.yaw), x = b.x + c * 4.2, z = b.z - sn * 4.2; obox(frame, x, b.y + 1.4, z, 0, 0.07, 1.4, 0.07, grey); sign(x, b.y + 3.3, z, CABLE.yaw + Math.PI / 2, 4, 0.55, NR - 6); });
   sign(140, PARK.y + 4.95, PARK.z0 - 0.1, Math.PI / 2, 5.2, 0.8, NR - 5);
+  sign(55.5, TRACK.y + 9.6, HBF.z1 + 1.1, Math.PI / 2, 12, 1.5, 0);
   sign(90, FLUME.y + 2.9, 96.6, Math.PI / 2, 5, 0.65, NR - 4);
   sign(142.5, PARK.y + 3.9, BUMP.z0 - 1.1, Math.PI / 2, 4.4, 0.65, NR - 3);
   sign(POOL.x0 - 0.3, POOL.y + 3.4, 197.5, 0, 4.2, 0.6, NR - 7);
@@ -2531,8 +2663,8 @@ function planeModel(v) {
 }
 // TGV: Triebkopf vorne und hinten, dazwischen zwei Wagen
 function bogies(o, zs) { for (const z of zs) for (const sx of [1, -1]) vbox(o, sx > 0 ? 0.85 : -1.1, 0, z - 0.9, sx > 0 ? 1.1 : -0.85, 0.6, z + 0.9, '#2b2b2e'); }
-function powerCar() {
-  const o = [], white = '#eef1f4', blue = '#1f3f9e', grey = '#6c737a';
+function powerCar(blue = '#1f3f9e') {
+  const o = [], white = '#eef1f4', grey = '#6c737a';
   vbox(o, -1.2, 0.3, -4.5, 1.2, 0.75, 3.6, grey);
   vbox(o, -1.25, 0.6, -4.5, 1.25, 2.9, 1.4, white);
   vbox(o, -1.1, 2.9, -4.5, 1.1, 3.1, 1.4, '#c5cbd1');
@@ -2554,8 +2686,8 @@ function powerCar() {
   bogies(o, [-3.2, 2.2]);
   return o;
 }
-function coachModel() {
-  const o = [], white = '#eef1f4', blue = '#1f3f9e';
+function coachModel(blue = '#1f3f9e') {
+  const o = [], white = '#eef1f4';
   vbox(o, -1.2, 0.3, -3.5, 1.2, 0.75, 3.5, '#6c737a');
   vbox(o, -1.25, 0.6, -3.5, 1.25, 2.9, 3.5, white);
   vbox(o, -1.27, 1.55, -3.2, 1.27, 2.35, 3.2, blue);
@@ -2566,7 +2698,11 @@ function coachModel() {
   return o;
 }
 const PC = powerCar(), COACH = coachModel();
-const TRAIN_CARS = [{ off: 0, model: () => PC }, { off: -8.3, model: () => COACH }, { off: -15.5, model: () => COACH }, { off: -23.8, model: () => PC, back: true }];
+const trainCars = (pc, co) => [{ off: 0, model: () => pc }, { off: -8.3, model: () => co }, { off: -15.5, model: () => co }, { off: -23.8, model: () => pc, back: true }];
+const TRAIN_CARS = trainCars(PC, COACH);
+// Mehr Züge auf der Hochbahn: der rote Henrik-Express und der grüne Inselblitz
+const RED_CARS = trainCars(powerCar('#c8322c'), coachModel('#c8322c')), GREEN_CARS = trainCars(powerCar('#2e9e48'), coachModel('#2e9e48'));
+const TRAIN_NAME = { tgv: 'TGV', rex: 'Henrik-Express', isl: 'Inselblitz' };
 // U-Bahn in den Farben von Henrik Airlines: weiß, grün, blau
 function ubahnCar(cab) {
   const o = [];
@@ -2633,7 +2769,24 @@ function sailModel(col) {
   return new Float32Array(o);
 }
 const SHIPS = {};
-const shipMesh = v => SHIPS[v.model] || (SHIPS[v.model] = v.model === 'sail' ? sailModel(v.color) : v.model === 'sail2' ? sailModel('#1f4fd1') : v.model === 'tug' ? tugModel() : v.model === 'freighter' ? shipModel(16, 5, 2, 7) : shipModel(32, 7, 3, 3));
+const shipMesh = v => SHIPS[v.model] || (SHIPS[v.model] = v.model === 'sail' ? sailModel(v.color) : v.model === 'sail2' ? sailModel('#1f4fd1') : v.model === 'sub' ? subModel() : v.model === 'tug' ? tugModel() : v.model === 'freighter' ? shipModel(16, 5, 2, 7) : shipModel(32, 7, 3, 3));
+// U-Boot in Henrik-Farben: dunkelblauer Rumpf, grüner Streifen, Turm mit Periskop, leuchtende Bullaugen
+function subModel() {
+  const o = [], hull = '#24324a', dark = '#151b27', glow = c => Object.assign(c, { glow: true });
+  vbox(o, -0.9, 0.1, -3.0, 0.9, 1.5, 3.0, hull);
+  vbox(o, -0.7, 0.25, 3.0, 0.7, 1.35, 3.6, hull); vbox(o, -0.45, 0.45, 3.6, 0.45, 1.15, 3.95, hull);
+  vbox(o, -0.7, 0.25, -3.6, 0.7, 1.35, -3.0, hull); vbox(o, -0.4, 0.5, -4.1, 0.4, 1.1, -3.6, hull);
+  vbox(o, -0.92, 0.6, -3.0, 0.92, 0.82, 3.0, '#2e9e48');
+  vbox(o, -0.72, 0.6, 3.0, 0.72, 0.82, 3.6, '#2e9e48');
+  vbox(o, -0.5, 1.5, -0.6, 0.5, 2.5, 1.0, hull);
+  vbox(o, -0.52, 2.2, -0.62, 0.52, 2.35, 1.02, '#1f4fd1');
+  vbox(o, -0.06, 2.5, 0.5, 0.06, 3.1, 0.62, dark); vbox(o, -0.06, 2.95, 0.62, 0.06, 3.07, 0.9, dark);
+  vbox(o, -1.15, 1.95, 0.1, 1.15, 2.03, 0.55, dark);
+  vbox(o, -0.05, 0.15, -4.45, 0.05, 1.45, -4.05, dark); vbox(o, -0.75, 0.75, -4.45, 0.75, 0.85, -4.05, dark);
+  for (const z of [-1.6, 0, 1.6]) for (const sx of [1, -1]) vbox(o, sx > 0 ? 0.9 : -0.93, 1.0, z - 0.2, sx > 0 ? 0.93 : -0.9, 1.25, z + 0.2, glow([1, 0.9, 0.5]));
+  vbox(o, -0.3, 0.62, 3.93, 0.3, 0.95, 3.98, glow([1, 1, 0.85]));
+  return o;
+}
 function boatModel() {
   const o = [];
   vbox(o, -1.2, 0, -2.4, 1.2, 0.8, 2.4, '#8b5a2b');
@@ -2706,6 +2859,7 @@ function placeVehicles() {
   // Segelboote auf dem See
   SAIL_PATHS.forEach((P, k) => vehicles.push({ type: 'boat', model: k ? 'sail2' : 'sail', color: '#c8322c', auto: true, lpath: P, s: k * 20, x: P[0].x, y: WL - 0.3, z: P[0].z, yaw: 0, pitch: 0, roll: 0, speed: 0 }));
   // Hafen: Schlepper und Frachter am Kai, ein Containerschiff kommt und fährt wieder
+  vehicles.push({ type: 'boat', model: 'sub', len: 8, wid: 1.8, x: 142.6, y: WL - 0.35, z: 36, yaw: 0, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'tug', len: 7, wid: 2.6, x: 143.5, y: WL - 0.35, z: 94.5, yaw: Math.PI, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'freighter', len: 16, wid: 5, x: 145, y: WL - 0.35, z: 82, yaw: Math.PI, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'cship', auto: true, s: SHIP_PATH.dock - 60, wait: 0, x: 0, y: WL - 0.35, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0 });
@@ -2723,7 +2877,7 @@ function placeVehicles() {
     const d = Math.hypot(x - 64, z - 40);
     if (!best || d < best.d) best = { x, z, d };
   }
-  for (const [name, def, line] of [['Bahnhof', TRAIN_CARS, 'tgv'], ['Polizei', U_CARS, 'U'], ['Schneeberg', U_CARS, 'U']]) {
+  for (const [name, def, line] of [['Hauptbahnhof', TRAIN_CARS, 'tgv'], ['Westbahnhof', RED_CARS, 'rex'], ['Seebahnhof', GREEN_CARS, 'isl'], ['Polizei', U_CARS, 'U'], ['Schneeberg', U_CARS, 'U']]) {
     const st = STATIONS.find(s => s.name === name), n = SEGS[st.seg].pts.length, back = CAR_STEPS({ def }).at(-1) + 15;
     const tr = { type: 'train', line, def, seg: st.seg, i: (st.idx - back + n) % n, acc: 0, trail: [], speed: 0, wait: 6, pitch: 0, roll: 0, lastStop: name };
     for (let k = 0; k < back; k++) stepFwd(tr, true);
@@ -2742,6 +2896,7 @@ const PANTS = ['#2b3a67', '#3b3b40', '#6b4a22', '#1d1d20', '#5c6b7a'], SKIN = ['
 const REGIONS = {
   city: (x, z) => inRect(x, z, CITY) && !streetsAt(x, z) && streetsAt(x, z, 1) > 0 && get(x, CITY.y - 1, z) === STONE,
   plaza: (x, z) => inRect(x, z, PLAZA, -1) && (x < ROAD.x0 - 1 || x > ROAD.x1 + 1),
+  bahn: (x, z) => x >= 36 && x <= 74 && (z >= 2 && z <= 3 || z >= 9 && z <= 11),
   deck: (x, z) => inRect(x, z, POOL, -1) && !inRect(x, z, KIDS, 1) && get(x, POOL.y - 1, z) !== WATER,
   swim: (x, z) => inRect(x, z, BASIN_P) && get(x, POOL.y - 1, z) === WATER && get(x, POOL.y - 2, z) === WATER,
   // nicht in die Fahrgeschäfte hinein laufen
@@ -2759,7 +2914,7 @@ function initPeople() {
   let seed = 1;
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, pick = a => a[fl(rnd() * a.length)];
   const look = () => ({ shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), tall: 0.9 + rnd() * 0.2 });
-  for (const [region, n, y, R] of [['city', 26, CITY.y, CITY], ['plaza', 10, SPAWN.y, PLAZA], ['park', 16, PARK.y, PARK], ['deck', 8, POOL.y, POOL], ['swim', 9, POOL.y - 1.3, BASIN_P]]) {
+  for (const [region, n, y, R] of [['city', 26, CITY.y, CITY], ['plaza', 10, SPAWN.y, PLAZA], ['bahn', 14, TRACK.y, HBF], ['park', 16, PARK.y, PARK], ['deck', 8, POOL.y, POOL], ['swim', 9, POOL.y - 1.3, BASIN_P]]) {
     const cells = [];
     const probe = { region, y };
     for (let z = R.z0; z <= R.z1; z++) for (let x = R.x0; x <= R.x1; x++) if (walkable(probe, x, z)) cells.push([x, z]);
@@ -2841,7 +2996,7 @@ function peopleMesh(eye) {
   return o;
 }
 const VNAME = { heli: 'Bananen-Hubschrauber', car: 'Polizeiauto', plane: 'Flugzeug', boat: 'Boot', train: 'TGV', bus: 'Bus', ski: 'Ski' };
-const vname = v => v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : v.model === 'a380' ? 'Airbus A380' : v.svc === 'fire' ? { tank: 'Tanklöschfahrzeug', cmd: 'Kommandowagen' }[v.kind] || 'Drehleiter' : v.svc === 'amb' ? 'Krankenwagen' : v.moto ? 'Geheim-Motorrad' : v.agent ? 'Agentenauto' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : '🚢') : v.line === 'U' ? '🚇' : v.svc === 'fire' ? '🚒' : v.svc === 'amb' ? '🚑' : v.moto ? '🏍️' : v.agent ? '🕶️' : { heli: '🚁', car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
+const vname = v => v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'sub' ? 'U-Boot' : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : TRAIN_NAME[v.line] && v.line !== 'tgv' ? TRAIN_NAME[v.line] : v.model === 'a380' ? 'Airbus A380' : v.svc === 'fire' ? { tank: 'Tanklöschfahrzeug', cmd: 'Kommandowagen' }[v.kind] || 'Drehleiter' : v.svc === 'amb' ? 'Krankenwagen' : v.moto ? 'Geheim-Motorrad' : v.agent ? 'Agentenauto' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : v.model === 'sub' ? '🤿' : '🚢') : v.line === 'U' ? '🚇' : v.svc === 'fire' ? '🚒' : v.svc === 'amb' ? '🚑' : v.moto ? '🏍️' : v.agent ? '🕶️' : { heli: '🚁', car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
 
 // ── Spieler ─────────────────────────────────────────────────────────
 const pl = { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.1, onGround: false };
@@ -2910,6 +3065,7 @@ function raycast(o, d, max) {
 function dig() {
   if (!target || target.y < 1) return;
   const { x, y, z } = target;
+  if (LOCKED.has(idx(x, y, z))) { SFX.bump(); say('🔒 Die Wand der Geheimbasis ist unzerstörbar!'); return; }
   let fill = AIR;
   if (y < WL) for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) if (get(x + dx, y + dy, z + dz) === WATER) fill = WATER;
   setBlock(x, y, z, fill);
@@ -3238,10 +3394,41 @@ function driveBoat(v, dt, inp) {
   v.pitch = Math.sin(time * 1.3) * 0.03;
   engine(50 + Math.abs(v.speed) * 6, 0.035);
 }
+function driveSub(v, dt, inp) {
+  const thr = inp.gas ? 1 : inp.brake ? -1 : 0;
+  v.speed += thr * 5 * dt;
+  if (!thr) v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), 2.5 * dt);
+  v.speed = clamp(v.speed, -3, 9);
+  v.yaw += inp.steer * 1.1 * dt * clamp(Math.abs(v.speed) / 3, 0.35, 1) * Math.sign(v.speed || 1);
+  const top = WL - 0.35, fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  // frei ist Wasser, und über der Wasseroberfläche auch Luft
+  const free = (x, y, z) => { for (const yy of [y + 0.2, y + 1.4]) { const id = get(fl(x), fl(yy), fl(z)); if (id !== WATER && !(id === AIR && yy >= WL - 0.5)) return false; } return true; };
+  const a = Math.sign(v.speed || 1) * 4;
+  const ok = (x, z, y) => free(x, y, z) && free(x + fx * a, y, z + fz * a) && free(x - fx * a * 0.8, y, z - fz * a * 0.8) && free(x + fz * 0.8, y, z - fx * 0.8) && free(x - fz * 0.8, y, z + fx * 0.8);
+  const ny = clamp(v.y + inp.pitch * 2.2 * dt, 1, top);
+  if (ny !== v.y && ok(v.x, v.z, ny)) v.y = ny;
+  const nx = v.x + fx * v.speed * dt, nz = v.z + fz * v.speed * dt;
+  if (ok(nx, nz, v.y)) { v.x = nx; v.z = nz; } else { if (Math.abs(v.speed) > 2) SFX.bump(); v.speed = -v.speed * 0.2; }
+  const under = v.y < top - 0.3;
+  if (!under && !inp.pitch) v.y = top + Math.sin(time * 2.2) * 0.05;
+  v.pitch += (inp.pitch * 0.22 - v.pitch) * Math.min(1, dt * 3);
+  v.roll = -inp.steer * 0.06 * Math.min(1, Math.abs(v.speed) / 6);
+  if (under && !v.dived) { v.dived = true; say('🫧 Abgetaucht! Irgendwo hier unten soll ein Schiff gesunken sein …', 4); }
+  if (under && Math.random() < dt * 10) burst(v.x - fx * 4.3, v.y + 0.8, v.z - fz * 4.3, 2, 0.5, [[0.85, 0.95, 1]], 1.4, -1.2, false, 0.1);
+  if (!v.found && Math.hypot(v.x - WRECK.x - 0.5, v.z - WRECK.z - 0.5, v.y - WRECK.y) < 6) {
+    v.found = true;
+    say('💰 Schatz gefunden! Das Wrack ist voller Gold!', 5);
+    burst(WRECK.x + 0.5, WRECK.y + 1.5, WRECK.z + 0.5, 40, 3, [[1.05, 0.85, 0.2], [1.05, 1.05, 0.5]], 1.6, 1, true, 0.15);
+    [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
+  }
+  engine(40 + Math.abs(v.speed) * 5, 0.03);
+}
 function nearVehicle() {
   let best = null;
   for (const v of vehicles) {
     if (v.auto) continue;
+    // Agentenauto und Motorrad nur unten in der Basis, nicht durch den Hallenboden darüber
+    if (v.agent && Math.abs(v.y - pl.y) > 2) continue;
     let d = Math.hypot(v.x - pl.x, v.z - pl.z, (v.y - pl.y) * 0.5);
     if (v.type === 'train') { if (Math.abs(v.speed) > 3) continue; for (const c of v.cars) { const dx = pl.x - c.x, dz = pl.z - c.z, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), al = clamp(dx * sy + dz * cy, -3, 3); d = Math.min(d, Math.hypot(dx - sy * al, dz - cy * al, (c.y - pl.y) * 0.5)); } }
     if (v.kind === 'cable') d = Math.min(...cableBoard().map(b => Math.hypot(b.x - pl.x, b.z - pl.z, (b.y - pl.y) * 0.5)));
@@ -3268,12 +3455,12 @@ function toggleRide() {
         cableUpdate(v, 0);
         return;
       }
-      if (v.kind === 'lift') { liftGo(v, liftLevel() === BASE.y ? CITY.y : BASE.y); return; }
+      if (v.kind === 'lift') { if (liftLevel() === BASE.y) liftGo(v, CITY.y); else openPad(); return; }
       if (v.kind === 'flume') { let best = 0, bd = 1e9; v.boats.forEach((b, i) => { const d = ((FLUME_PATH.stop - b.s) % FLUME_PATH.L + FLUME_PATH.L) % FLUME_PATH.L; if (d < bd) { bd = d; best = i; } }); v.mine = best; }
       return;
     }
     if (v.svc) { startMission(v); return; }
-    say(v.type === 'train' ? `${vicon(v)} Alle einsteigen! GAS zum Losfahren.` : v.type === 'bus' ? '🚌 Fahr zu den Haltestellen mit dem grünen H!' : v.type === 'plane' ? '✈️ Gas geben, schnell werden, dann hochziehen!' : v.type === 'boat' ? '🚤 Leinen los!' : v.type === 'ski' ? '⛷️ Fahr durch die Fähnchen bis ins Tal! BREMSE bremst.' : v.moto ? '🏍️ Brumm brumm! Durch den Geheimtunnel geht es nach draußen.' : v.agent ? '🕶️ Agentenauto! Der Geheimtunnel führt nach Süden ins Freie.' : v.type === 'heli' ? (touchUI ? '🚁 GAS = hoch, BREMSE = runter, Joystick = fliegen und drehen' : '🚁 W hoch · S runter · ↑ ↓ vor/zurück · A D drehen') : '🚓 Los geht’s!', 3);
+    say(v.type === 'train' ? `${vicon(v)} Alle einsteigen! GAS zum Losfahren.` : v.type === 'bus' ? '🚌 Fahr zu den Haltestellen mit dem grünen H!' : v.type === 'plane' ? '✈️ Gas geben, schnell werden, dann hochziehen!' : v.model === 'sub' ? (touchUI ? '🤿 GAS fahren · Joystick hoch/runter = auftauchen/tauchen' : '🤿 W fahren · A D lenken · ↓ tauchen · ↑ auftauchen') : v.type === 'boat' ? '🚤 Leinen los!' : v.type === 'ski' ? '⛷️ Fahr durch die Fähnchen bis ins Tal! BREMSE bremst.' : v.moto ? '🏍️ Brumm brumm! Durch den Geheimtunnel geht es nach draußen.' : v.agent ? '🕶️ Agentenauto! Der Geheimtunnel führt nach Süden ins Freie.' : v.type === 'heli' ? (touchUI ? '🚁 GAS = hoch, BREMSE = runter, Joystick = fliegen und drehen' : '🚁 W hoch · S runter · ↑ ↓ vor/zurück · A D drehen') : '🚓 Los geht’s!', 3);
     return;
   }
   const v = riding;
@@ -3295,6 +3482,7 @@ function toggleRide() {
     if (Math.hypot(v.x - ROOF.x, v.z - ROOF.z) < 4 && Math.abs(v.y - ROOF.y) < 0.5) { Object.assign(pl, { x: LIFT.x, y: ROOF.y, z: LIFT.z, vy: 0, yaw: 0 }); riding = null; engine(40, 0); SFX.door(); say('🚁 Gut gelandet! Der Geheimknopf bringt dich runter in die Basis.', 3); return; }
   }
   if (v.type === 'train' && Math.abs(v.speed) > 1) { say('🚄 Erst anhalten, dann aussteigen!'); return; }
+  if (v.model === 'sub' && v.y < WL - 0.7) { say('🫧 Erst auftauchen, dann aussteigen!'); return; }
   // Platz neben dem Fahrzeug suchen
   const side = v.model === 'a380' ? 12 : v.model === 'freighter' ? 3.5 : v.type === 'plane' || v.type === 'heli' ? 2.8 : v.type === 'train' ? 3.0 : v.type === 'bus' ? 2.6 : 2.0, ca = Math.cos(v.yaw), sa = Math.sin(v.yaw);
   const spots = [[ca * side, -sa * side], [-ca * side, sa * side], [-Math.sin(v.yaw) * 4, -Math.cos(v.yaw) * 4], [Math.sin(v.yaw) * 5, Math.cos(v.yaw) * 5]];
@@ -3310,10 +3498,66 @@ function toggleRide() {
   say(v.type === 'boat' ? '🏝️ Fahr erst ans Ufer!' : v.type === 'train' ? '🚉 Halt am Bahnhof, da kannst du aussteigen.' : 'Hier ist kein Platz zum Aussteigen.');
 }
 
+// ── Geheimcode für den Aufzug in die Basis ──────────────────────────
+// Nur eine Prüfsumme steht hier, damit man den Code nicht im Programmtext lesen kann
+const CODE_SUM = 145510069, CODE_LEN = 4;
+const codeSum = d => { let h = 0x811c9dc5; for (const ch of 'megablocks-' + d) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0; return h; };
+let pad = null;
+function openPad() {
+  pad = { d: '', wrong: 0 };
+  if (document.pointerLockElement) document.exitPointerLock();
+  say('🔐 Geheimcode eingeben!', 2.5);
+}
+function padKey(k) {
+  if (k === 'x') { pad = null; SFX.bump(); return; }
+  if (k === '<') { pad.d = pad.d.slice(0, -1); SFX.pick(); return; }
+  if (pad.d.length >= CODE_LEN) return;
+  pad.d += k; tone(700 + 60 * +k, 0.08, 'square', 0.04);
+  if (pad.d.length < CODE_LEN) return;
+  if (codeSum(pad.d) === CODE_SUM) {
+    pad = null;
+    tone(880, 0.12, 'sine', 0.05); setTimeout(() => tone(1320, 0.25, 'sine', 0.05), 130);
+    say('✅ Code richtig! Zugang erlaubt.', 2);
+    liftGo(vehicles.find(v => v.kind === 'lift'), BASE.y);
+  } else {
+    pad.wrong = 1; pad.d = '';
+    tone(150, 0.4, 'square', 0.06, -40);
+    say('❌ Falscher Code! Kein Zutritt.', 2.5);
+  }
+}
+function padLayout() {
+  const w = W(), h = H(), b = clamp(Math.min(w, h) * 0.12, 44, 70), g = 10;
+  const pw = 3 * b + 4 * g, ph = 4 * b + 5 * g + b * 0.9 + 40;
+  const x0 = (w - pw) / 2, y0 = clamp((h - ph) / 2, 8, h);
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'x', '0', '<'].map((k, i) => ({ k, x: x0 + g + (i % 3) * (b + g), y: y0 + 40 + b * 0.9 + g + fl(i / 3) * (b + g), w: b, h: b }));
+  return { x: x0, y: y0, w: pw, h: ph, b, keys };
+}
+function drawPad() {
+  const P = padLayout();
+  hx.fillStyle = 'rgba(0,0,0,0.45)'; hx.fillRect(0, 0, W(), H());
+  rr(P.x, P.y, P.w, P.h, 16); hx.fillStyle = '#1d2230'; hx.fill(); hx.lineWidth = 3; hx.strokeStyle = '#3d4a66'; hx.stroke();
+  txt(pad.wrong && !pad.d ? '❌ Falscher Code!' : '🔐 Geheimcode', P.x + P.w / 2, P.y + 22, 18, pad.wrong && !pad.d ? '#ff8080' : '#fff');
+  const dy = P.y + 40, dh = P.b * 0.9;
+  rr(P.x + 10, dy, P.w - 20, dh - 6, 10); hx.fillStyle = pad.wrong ? '#4a1414' : '#0b1a10'; hx.fill();
+  const dots = Array.from({ length: CODE_LEN }, (_, i) => i < pad.d.length ? '●' : '○').join(' ');
+  txt(dots, P.x + P.w / 2, dy + (dh - 6) / 2, P.b * 0.42, pad.wrong ? '#ff6b6b' : '#5dff8a');
+  for (const k of P.keys) {
+    rr(k.x, k.y, k.w, k.h, 12); hx.fillStyle = k.k === 'x' ? '#7a2630' : k.k === '<' ? '#4a4f5e' : '#3a4256'; hx.fill();
+    txt(k.k === 'x' ? '✖' : k.k === '<' ? '⌫' : k.k, k.x + k.w / 2, k.y + k.h / 2, k.h * 0.42);
+  }
+}
+
 // ── Steuerung ───────────────────────────────────────────────────────
 const keys = {};
 let joy = null, look = null, held = new Map(), locked = false;
 addEventListener('keydown', e => {
+  if (pad) {
+    e.preventDefault();
+    if (/^[0-9]$/.test(e.key)) padKey(e.key);
+    else if (e.key === 'Backspace') padKey('<');
+    else if (e.key === 'Escape') padKey('x');
+    return;
+  }
   keys[e.code] = true;
   if (state !== 'play') { if (e.code === 'Enter' || e.code === 'Space') start(); return; }
   if (e.code === 'KeyE' || e.code === 'KeyF') toggleRide();
@@ -3365,6 +3609,7 @@ hud.addEventListener('pointerdown', e => {
     }
     return;
   }
+  if (pad) { const k = padLayout().keys.find(k => hit(k, x, y)); if (k) padKey(k.k); return; }
   const L = layout();
   if ((!locked || e.pointerType !== 'mouse') && hit(L.clock, x, y)) { skipTime(); return; }
   if (!riding && hit(L.hotbar, x, y)) { sel = clamp(fl((x - L.hotbar.x) / L.hotbar.slot), 0, HOTBAR.length - 1); SFX.pick(); return; }
@@ -3404,7 +3649,7 @@ function inputs() {
   const k = c => !!keys[c];
   const fwd = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) - jy;
   const side = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0) + jx;
-  if (riding && (riding.type === 'plane' || riding.type === 'heli')) {
+  if (riding && (riding.type === 'plane' || riding.type === 'heli' || riding.model === 'sub')) {
     return {
       gas: k('KeyW') || k('ShiftLeft') || isHeld('gas'), brake: k('KeyS') || k('ControlLeft') || isHeld('brake'),
       steer: clamp((k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0) - jx, -1, 1),
@@ -3440,6 +3685,7 @@ function update(dt) {
     }
     else if (riding.type === 'plane') drivePlane(riding, dt, inp);
     else if (riding.type === 'heli') driveHeli(riding, dt, inp);
+    else if (riding.model === 'sub') driveSub(riding, dt, inp);
     else if (riding.type !== 'ride') driveBoat(riding, dt, inp);
     const q = riding.seat || riding;
     pl.x = q.x; pl.y = q.y; pl.z = q.z;
@@ -3525,6 +3771,10 @@ function render() {
     const d = lookDir(); at = [eye[0] + d[0], eye[1] + d[1], eye[2] + d[2]];
   }
   gl.uniform2f(U.uFogR, far * 0.45, far);
+  if (get(fl(eye[0]), fl(eye[1]), fl(eye[2])) === WATER) {
+    gl.clearColor(0.05, 0.27, 0.36, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform3f(U.uFog, 0.05, 0.27, 0.36); gl.uniform2f(U.uFogR, 4, 30);
+  }
   headlight(eye);
   gl.uniformMatrix4fv(U.uProj, false, perspective(1.2, w / h, 0.05, 400));
   gl.uniformMatrix4fv(U.uView, false, lookAt(eye, at));
@@ -3541,6 +3791,7 @@ function render() {
   drawArray(railMesh, IDENT);
   drawArray(signFrame, IDENT);
   gl.bindTexture(gl.TEXTURE_2D, signTex); drawArray(signMesh, IDENT); gl.bindTexture(gl.TEXTURE_2D, tex);
+  drawArray(clockMesh(), IDENT);
   drawArray(lightsMesh(), IDENT);
   drawArray(lakeMesh(), IDENT);
   if (!coasterTrack) { buildCoasterMeshes(); buildFlumeMeshes(); }
@@ -3651,7 +3902,7 @@ function drawHUD() {
     if (v.type === 'bus') txt(`👥 ${v.riders} Fahrgäste`, w / 2, h - 46, 15, '#ffd34d', 'center', 800);
     if (v.type === 'heli') txt(`Höhe ${Math.max(0, Math.round((v.y - WL) * 2))} m`, w / 2, h - 46, 15, '#ffd34d', 'center', 800);
     if (v.type === 'plane') txt(`Höhe ${Math.max(0, Math.round((v.y - WL) * 2))} m`, w / 2, h - 46, 15, '#ffd34d', 'center', 800);
-    if (!touchUI) txt(v.kind === 'bumper' ? 'W Gas · S zurück · A D lenken · E aussteigen' : v.type === 'ride' ? 'Maus zum Umschauen · E aussteigen' : v.type === 'plane' ? 'W Gas · S Bremse · A D lenken · ↑ ↓ steigen/sinken · E aussteigen' : v.type === 'heli' ? 'W hoch · S runter · ↑ ↓ vor/zurück · A D drehen · E aussteigen' : v.type === 'train' ? 'W Gas · S Bremse · T Weiche · E aussteigen' : 'W Gas · S Bremse · A D lenken · E aussteigen', w / 2, h - 70, 13, '#fff', 'center', 700);
+    if (!touchUI) txt(v.kind === 'bumper' ? 'W Gas · S zurück · A D lenken · E aussteigen' : v.type === 'ride' ? 'Maus zum Umschauen · E aussteigen' : v.model === 'sub' ? 'W Gas · S Bremse · A D lenken · ↓ ↑ tauchen/auftauchen · E aussteigen' : v.type === 'plane' ? 'W Gas · S Bremse · A D lenken · ↑ ↓ steigen/sinken · E aussteigen' : v.type === 'heli' ? 'W hoch · S runter · ↑ ↓ vor/zurück · A D drehen · E aussteigen' : v.type === 'train' ? 'W Gas · S Bremse · T Weiche · E aussteigen' : 'W Gas · S Bremse · A D lenken · E aussteigen', w / 2, h - 70, 13, '#fff', 'center', 700);
   }
   // Uhr: Sonne oder Mond, antippen spult vor
   const c = L.clock, dl = sky().dl;
@@ -3735,7 +3986,7 @@ if (!gl) {
   let last = performance.now();
   const loop = now => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    update(dt); render(); drawHUD();
+    update(dt); render(); drawHUD(); if (pad && state === 'play') drawPad();
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
