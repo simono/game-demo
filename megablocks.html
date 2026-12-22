@@ -71,7 +71,7 @@ const SFX = {
 
 // ── Blöcke und ihr Aussehen ─────────────────────────────────────────
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, WATER = 5, LOG = 6, LEAVES = 7, PLANKS = 8, BRICK = 9, GLASS = 10,
-  GOLD = 11, ASPHALT = 12, LINE = 13, BLUE = 14, LAMP = 15, SNOW = 16, WHITE = 17, RED = 18, GRAVEL = 19;
+  GOLD = 11, ASPHALT = 12, LINE = 13, BLUE = 14, LAMP = 15, SNOW = 16, WHITE = 17, RED = 18, GRAVEL = 19, SEAGLASS = 20;
 const BL = [];
 const def = (id, name, top, side = top, bottom = top, o = {}) => { BL[id] = Object.assign({ name, top, side, bottom, solid: true, opaque: true }, o); };
 BL[AIR] = { name: 'Luft', solid: false, opaque: false };
@@ -81,6 +81,8 @@ def(LOG, 'Baumstamm', 7, 6, 7); def(LEAVES, 'Blätter', 8, 8, 8, { opaque: false
 def(PLANKS, 'Bretter', 9); def(BRICK, 'Ziegel', 10); def(GLASS, 'Glas', 11, 11, 11, { opaque: false });
 def(GOLD, 'Gold', 12); def(ASPHALT, 'Asphalt', 13); def(LINE, 'Straße', 14, 13, 13); def(BLUE, 'Polizei-Blau', 15);
 def(LAMP, 'Lampe', 16, 16, 16, { glow: true }); def(SNOW, 'Schnee', 17, 18, 2); def(WHITE, 'Weiß', 19); def(RED, 'Rot', 20); def(GRAVEL, 'Schotter', 21);
+// Meeresglas: fast unsichtbar, nur dünne Kanten, damit man die Fische sieht
+def(SEAGLASS, 'Meeresglas', 22, 22, 22, { opaque: false });
 const HOTBAR = [GRASS, DIRT, STONE, SAND, LOG, PLANKS, BRICK, GLASS, LEAVES, BLUE, WHITE, RED, GOLD, LAMP, ASPHALT];
 
 // Die Bilder der Blöcke werden hier Pixel für Pixel gemalt (16×16 pro Block).
@@ -102,6 +104,7 @@ const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height 
   tile(0, (x, y, v) => grassC(v));
   tile(1, (x, y, v) => y < 3 + ((x * 7 + 3) % 5 === 0 ? 1 : 0) + ((x * 3) % 4 === 1 ? 1 : 0) ? grassC(v) : dirtC(v));
   tile(2, (x, y, v) => v < 0.08 ? [104, 74, 50] : dirtC(v));
+  tile(22, (x, y) => x === 0 && y % 4 < 2 || y === 0 && x % 4 < 2 ? [190, 225, 240] : [0, 0, 0, 0]);
   tile(3, (x, y, v) => v < 0.07 ? [92, 92, 96] : n([128, 128, 132], 30, v));
   tile(4, (x, y, v) => n([222, 208, 152], 20, v));
   tile(5, (x, y, v) => ((y + fl(x / 4)) % 6 === 0) ? [110, 165, 225] : n([58, 116, 198], 16, v));
@@ -622,7 +625,7 @@ function buildUBahn() {
   const segs = Object.values(SEGS).filter(g => g.y === UY), Y = UY;
   const cells = (o, f) => { for (const g of segs) for (const p of g.pts) { const px = Math.cos(p.yaw), pz = -Math.sin(p.yaw); f(fl(p.x + px * o), fl(p.z + pz * o)); } };
   // im Meer sind Wände und Decke aus Glas, dann sieht man aus dem Zug ins Wasser
-  const wallId = (x, y, z) => x > 140 && get(x, y, z) === WATER ? GLASS : STONE;
+  const wallId = (x, y, z) => x > 140 && get(x, y, z) === WATER ? SEAGLASS : STONE;
   for (const o of [-3.5, -3, 3, 3.5]) cells(o, (x, z) => { for (let y = Y - 1; y <= Y + 5; y++) if (!hard(get(x, y, z))) setRaw(x, y, z, wallId(x, y, z)); });
   for (let o = -2.5; o <= 2.5; o += 0.5) cells(o, (x, z) => {
     setRaw(x, Y - 1, z, Math.abs(o) <= 1.5 ? GRAVEL : STONE);
@@ -3739,6 +3742,127 @@ function heistMesh() {
   }
   return o;
 }
+// ── Tiere im Meer ───────────────────────────────────────────────────
+// Jedes Tier schwimmt frei in seinem Gebiet und dreht vor Glastunnel, Insel und Kaimauer ab. r = halbe Länge, w = halbe Breite
+const SEA_KIND = {
+  fish: { r: 0.5, w: 0.8, sp: 2.2, y: [4.8, 10.8] }, shark: { r: 1.6, w: 0.5, sp: 2.6, y: [5, 10.4] }, fin: { r: 1.6, w: 0.5, sp: 2, y: [10.75, 10.8] },
+  whale: { r: 4.5, w: 1.6, sp: 1.7, y: [6, 9.6] }, turtle: { r: 0.6, w: 0.6, sp: 0.8, y: [4.8, 10.5] }, jelly: { r: 0.4, w: 0.4, sp: 0.25, y: [5, 10] },
+};
+const SEA_BOX = { nord: [165, 42, 196, 47], west: [167, 46, 174, 80], sued: [168, 74, 194, 79], aussenN: [162, 8, 204, 35], aussenS: [162, 95, 204, 118], hafen: [144, 26, 158, 78], wal: [166, 99, 202, 124] };
+const seaWet = (x, y, z) => get(fl(x), fl(y), fl(z)) === WATER;
+const SEA = [], DOLPHINS = [0, 0.9, 1.7].map(o => ({ o, up: false })), DOLPHIN_PATH = { x: 163, z: 52, rx: 4, rz: 8 };
+let sharkSaid = 0, seaRnd = 7;
+// Wie viele Prüfpunkte vom Tier stecken nicht im Wasser?
+function seaBlocked(s, x, y, z, yaw) {
+  const K = SEA_KIND[s.k], fx = Math.sin(yaw), fz = Math.cos(yaw), h = s.k === 'whale' ? 1.2 : 0.4;
+  let n = 0;
+  for (const a of [0, K.r, -K.r]) for (const b of s.k === 'whale' ? [-K.w, 0, K.w] : [0]) for (const c of [-h, h]) if (!seaWet(x + fx * a + fz * b, y + c, z + fz * a - fx * b)) n++;
+  return n;
+}
+const seaFree = (s, x, y, z, yaw) => !seaBlocked(s, x, y, z, yaw);
+(function seaInit() {
+  const rnd = () => (seaRnd = (seaRnd * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const add = (k, box, o = {}) => {
+    const K = SEA_KIND[k], B = SEA_BOX[box];
+    for (let t = 0; t < 300; t++) {
+      const x = B[0] + rnd() * (B[2] - B[0]), z = B[1] + rnd() * (B[3] - B[1]), y = K.y[0] + rnd() * (K.y[1] - K.y[0]);
+      const s = { k, B, x, y, z, yaw: rnd() * 6.28, wy: y, t: rnd() * 4, ph: rnd() * 6, spout: 5, ...o };
+      s.want = s.yaw;
+      if (!seaFree(s, x, y, z, s.yaw)) continue;
+      SEA.push(s); return;
+    }
+  };
+  const school = (box, col, tail, n) => add('fish', box, { col, tail, mates: Array.from({ length: n }, () => [(rnd() - 0.5) * 3, (rnd() - 0.5) * 1.6, (rnd() - 0.5) * 3.4, 0.8 + rnd() * 0.5]) });
+  school('nord', [1, 0.5, 0.1], [1, 1, 1], 9); school('west', [1, 0.85, 0.15], [0.2, 0.35, 0.9], 9); school('sued', [0.25, 0.6, 1], [1, 0.9, 0.2], 9);
+  school('aussenN', [0.95, 0.3, 0.45], [1, 0.8, 0.8], 10); school('aussenS', [1, 0.55, 0.15], [1, 1, 1], 10); school('hafen', [0.75, 0.82, 0.9], [0.5, 0.6, 0.7], 10); school('aussenS', [0.35, 0.9, 0.5], [1, 0.95, 0.3], 9);
+  add('shark', 'sued'); add('shark', 'nord'); add('shark', 'aussenS'); add('shark', 'aussenN'); add('fin', 'west'); add('fin', 'aussenN');
+  add('whale', 'wal');
+  add('turtle', 'nord'); add('turtle', 'sued'); add('turtle', 'hafen');
+  for (const b of ['nord', 'west', 'sued', 'sued', 'aussenS', 'aussenN']) add('jelly', b, { col: [[1, 0.55, 0.85], [0.7, 0.6, 1], [0.5, 0.9, 1]][SEA.length % 3] });
+})();
+function seaUpdate(dt) {
+  if (Math.hypot(pl.x - 180, pl.z - 65) > 130) return;
+  sharkSaid -= dt;
+  for (const s of SEA) {
+    const K = SEA_KIND[s.k], B = s.B, look = K.r + 1.5;
+    s.ph += dt * (s.k === 'fish' ? 11 : s.k === 'whale' ? 1.6 : s.k === 'jelly' ? 2.2 : 5);
+    s.t -= dt;
+    if (s.t <= 0) { s.t = 2 + Math.random() * 4; s.want = s.yaw + (Math.random() - 0.5) * 1.8; s.wy = K.y[0] + Math.random() * (K.y[1] - K.y[0]); }
+    if (!s.loose && (s.x < B[0] || s.x > B[2] || s.z < B[1] || s.z > B[3])) s.want = Math.atan2((B[0] + B[2]) / 2 - s.x, (B[1] + B[3]) / 2 - s.z);
+    // ist vorne kein Wasser, dorthin drehen, wo welches ist
+    const open = a => seaFree(s, s.x + Math.sin(a) * look, s.y, s.z + Math.cos(a) * look, a);
+    if (!s.loose && !open(s.want)) { const a = [0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI].map(q => s.yaw + q).find(open); if (a !== undefined) { s.want = a; s.t = 1.5; } }
+    s.yaw += clamp(angDiff(s.yaw, s.want), -1, 1) * Math.min(1, dt * (s.k === 'whale' ? 0.7 : 2));
+    const v = K.sp * dt, nx = s.x + Math.sin(s.yaw) * v, nz = s.z + Math.cos(s.yaw) * v, dy = clamp(s.wy - s.y, -0.5 * dt, 0.5 * dt);
+    // beim Drehen darf es kurz anecken, aber nie tiefer hinein
+    const now = seaBlocked(s, s.x, s.y, s.z, s.yaw);
+    const ahead2 = seaWet(nx + Math.sin(s.yaw) * 0.3, s.y, nz + Math.cos(s.yaw) * 0.3) && seaWet(nx, s.y, nz);
+    s.loose = Math.max(0, (s.loose || 0) - dt);
+    if (seaBlocked(s, nx, s.y, nz, s.yaw) <= now && seaWet(nx, s.y, nz) || s.loose && ahead2) { s.x = nx; s.z = nz; s.stuck = 0; }
+    else {
+      s.stuck = (s.stuck || 0) + dt;
+      // in einer engen Ecke: eine Richtung mit langer freier Bahn suchen (etwas Zufall, damit es sich nicht wiederholt) und hinausschwimmen
+      if (s.stuck > 1.5 && s.k !== 'whale') {
+        let best = 0; s.stuck = 0; s.loose = 3; s.t = 3;
+        for (let q = 0; q < 24; q++) { const a = q * Math.PI / 12; let d = 0; while (d < 10 && seaWet(s.x + Math.sin(a) * d, s.y, s.z + Math.cos(a) * d)) d += 0.2; d += Math.random() * 4; if (d > best) { best = d; s.want = a; } }
+      }
+    }
+    if (seaBlocked(s, s.x, s.y + dy, s.z, s.yaw) <= now && seaWet(s.x, s.y + dy, s.z)) s.y += dy;
+    if (s.k === 'whale') { s.spout -= dt; if (s.spout <= 0) { s.spout = 11; burst(s.x + Math.sin(s.yaw) * 2.5, WL + 0.2, s.z + Math.cos(s.yaw) * 2.5, 26, 1.1, [[0.85, 0.95, 1], [1, 1, 1]], 1.5, 5, false, 0.16); } }
+    const wet = riding ? riding.model === 'sub' : seaWet(pl.x, pl.y + 0.5, pl.z);
+    if ((s.k === 'shark' || s.k === 'fin') && wet && sharkSaid <= 0 && Math.hypot(s.x - pl.x, s.y - pl.y, s.z - pl.z) < 9) { sharkSaid = 40; say('🦈 Ein Hai! Keine Angst, der ist nur neugierig.', 3); }
+  }
+}
+// Delfine springen vor dem Steg im Kreis
+function dolphinAt(d, t) {
+  const P = DOLPHIN_PATH, a = t * 0.55 - d.o * 0.45, j = Math.sin(t * 2.2 - d.o * 1.8);
+  return { x: P.x + Math.sin(a) * P.rx, z: P.z + Math.cos(a) * P.rz, y: WL - 0.9 + (j > 0 ? j * 2.4 : j * 0.8) };
+}
+function seaMesh(eye) {
+  const o = [], near = s => Math.hypot(s.x - eye[0], s.z - eye[2]) < 60;
+  const put = (m, x, y, z, yaw, pitch = 0) => { const t = transformed(m, { x, y, z, yaw, pitch }); for (let i = 0; i < t.length; i++) o.push(t[i]); };
+  const fishAt = (m, x, y, z, yaw, k) => { const c = Math.cos(yaw), n = Math.sin(yaw); for (let i = 0; i < m.length; i += 8) o.push(x + (m[i] * c + m[i + 2] * n) * k, y + m[i + 1] * k, z + (m[i + 2] * c - m[i] * n) * k, m[i + 3], m[i + 4], m[i + 5], m[i + 6], m[i + 7]); };
+  for (const s of SEA) {
+    if (!near(s)) continue;
+    const m = [], sw = Math.sin(s.ph) * 0.4;
+    if (s.k === 'fish') {
+      obox(m, 0, 0, 0, 0, 0.09, 0.17, 0.3, s.col); obox(m, sw * 0.15, 0, -0.4, sw, 0.03, 0.17, 0.13, s.tail); obox(m, 0, 0.2, 0, 0, 0.03, 0.07, 0.14, s.tail);
+      for (const e of [-1, 1]) obox(m, e * 0.09, 0.05, 0.18, 0, 0.015, 0.035, 0.035, [0.05, 0.05, 0.08]);
+      const c = Math.cos(s.yaw), n = Math.sin(s.yaw);
+      for (const [a, b, d, k] of s.mates) { const wob = Math.sin(time * 1.3 + a * 5) * 0.25, x = s.x + a * c + (d + wob) * n, y = s.y + b, z = s.z - a * n + (d + wob) * c; if (seaWet(x, y, z)) fishAt(m, x, y, z, s.yaw + wob * 0.6, k); }
+    } else if (s.k === 'shark' || s.k === 'fin') {
+      const g = [0.42, 0.5, 0.58], w = [0.92, 0.94, 0.96];
+      obox(m, 0, 0, 0.1, 0, 0.34, 0.3, 1, g); obox(m, 0, -0.2, 0.15, 0, 0.3, 0.18, 0.95, w); obox(m, 0, 0.02, 1.3, 0, 0.24, 0.2, 0.3, g);
+      obox(m, sw * 0.2, 0, -1.15, sw * 0.6, 0.18, 0.18, 0.4, g); obox(m, sw * 0.7, 0.15, -1.65, sw, 0.05, 0.5, 0.2, g);
+      obox(m, 0, 0.55, 0, 0, 0.05, 0.38, 0.22, g); for (const e of [-1, 1]) { obox(m, e * 0.6, -0.15, 0.35, e * 0.5, 0.4, 0.04, 0.18, g); obox(m, e * 0.25, 0.1, 1.35, 0, 0.02, 0.05, 0.05, [0.03, 0.03, 0.05]); }
+      for (let k = -2; k <= 2; k++) obox(m, k * 0.08, -0.14, 1.6, 0, 0.025, 0.05, 0.02, [1, 1, 1]);
+      put(m, s.x, s.y, s.z, s.yaw);
+    } else if (s.k === 'whale') {
+      const b = [0.2, 0.33, 0.55], w = [0.85, 0.9, 0.95], f = Math.sin(s.ph) * 0.35;
+      obox(m, 0, 0, 0.8, 0, 1.4, 1.15, 2.9, b); obox(m, 0, -0.75, 1, 0, 1.25, 0.5, 2.75, w); obox(m, 0, 0.05, -2.8, 0, 0.9, 0.75, 0.9, b); obox(m, 0, f * 0.4 + 0.1, -4, 0, 0.45, 0.4, 0.6, b);
+      obox(m, 0, f + 0.15, -4.75, 0, 1.5, 0.12, 0.45, b); for (const e of [-1, 1]) { obox(m, e * 1.8, -0.6, 1.2, e * 0.4, 0.8, 0.1, 0.4, b); obox(m, e * 1.41, 0, 2.6, 0, 0.02, 0.12, 0.12, [0.03, 0.03, 0.05]); }
+      put(m, s.x, s.y, s.z, s.yaw);
+    } else if (s.k === 'turtle') {
+      const g = [0.35, 0.72, 0.35]; obox(m, 0, 0.08, 0, 0, 0.42, 0.14, 0.5, [0.45, 0.32, 0.16]); obox(m, 0, 0.24, 0, 0, 0.28, 0.06, 0.34, [0.6, 0.45, 0.22]); obox(m, 0, 0.05, 0.68, 0, 0.13, 0.12, 0.17, g);
+      for (const e of [-1, 1]) { obox(m, e * 0.62, sw * 0.4, 0.28, e * 0.5, 0.28, 0.04, 0.12, g); obox(m, e * 0.42, 0, -0.45, 0, 0.12, 0.04, 0.14, g); }
+      put(m, s.x, s.y, s.z, s.yaw);
+    } else {
+      // Quallen leuchten auch nachts
+      const q = 1 + Math.sin(s.ph) * 0.15, c = s.col.map(v => v * 1.5);
+      obox(m, 0, 0.2, 0, 0, 0.32 * q, 0.14, 0.32 * q, c); obox(m, 0, 0.38, 0, 0, 0.2 * q, 0.07, 0.2 * q, c);
+      for (const [a, b] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18], [0, 0]]) obox(m, a + Math.sin(s.ph + b * 9) * 0.05, -0.25, b, 0, 0.03, 0.35, 0.03, c);
+      put(m, s.x, s.y + Math.sin(s.ph) * 0.12, s.z, s.yaw);
+    }
+  }
+  if (Math.hypot(DOLPHIN_PATH.x - eye[0], DOLPHIN_PATH.z - eye[2]) < 90) for (const d of DOLPHINS) {
+    const p = dolphinAt(d, time), q = dolphinAt(d, time + 0.05), m = [], g = [0.45, 0.56, 0.68], up = p.y > WL - 0.1;
+    if (up !== d.up) { d.up = up; burst(p.x, WL, p.z, 10, 1.6, [[0.9, 0.97, 1]], 0.6, 6, false, 0.1); }
+    obox(m, 0, 0, 0, 0, 0.26, 0.26, 0.75, g); obox(m, 0, -0.16, 0.05, 0, 0.22, 0.14, 0.7, [0.92, 0.95, 0.97]); obox(m, 0, -0.04, 0.95, 0, 0.1, 0.08, 0.22, g); obox(m, 0, 0, -0.95, 0, 0.13, 0.13, 0.25, g);
+    obox(m, 0, 0.05, -1.25, 0, 0.42, 0.04, 0.14, g); obox(m, 0, 0.38, -0.05, 0, 0.04, 0.16, 0.14, g); for (const e of [-1, 1]) obox(m, e * 0.27, 0.06, 0.6, 0, 0.015, 0.035, 0.035, [0.03, 0.03, 0.05]);
+    put(m, p.x, p.y, p.z, Math.atan2(q.x - p.x, q.z - p.z), Math.atan2(q.y - p.y, Math.hypot(q.x - p.x, q.z - p.z)) * 0.7);
+  }
+  return o;
+}
 // Zwei Lichtstrahlen, die sich nachts um den Leuchtturm drehen
 function beamMesh() {
   const o = [], T = SEAISLE.tower, x = T.x + 0.5, z = T.z + 0.5, y = T.y + 13.5, L = 45, w = 2.6;
@@ -4095,6 +4219,7 @@ function update(dt) {
   if (near !== DOOR.open) { DOOR.open = near; swapCells(DOOR.cells, near); SFX.dig(); }
   for (const v of vehicles) if (v.auto) (v.type === 'plane' ? autoPlane : v.lpath ? sailAI : shipAI)(v, dt);
   lakeLife(dt);
+  seaUpdate(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
   if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 18) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
@@ -4199,6 +4324,10 @@ function render() {
   for (const v of vehicles) if (v.kind === 'cable' && v.cabins) v.cabins.forEach(cb => drawArray(CABIN, mul(mul(translate(cb.x, cb.y, cb.z), rotY(CABLE.yaw)), rotZ(v.sway || 0))));
   if (PARTS.length) drawArray(partsMesh(), IDENT);
   if (Math.hypot(eye[0] - 142, eye[2] - 197) < far + 20) { if (!SLIDE_MESH) buildSlideMesh(); drawArray(SLIDE_MESH, IDENT); drawArray(poolMesh(), IDENT); }
+  if (Math.hypot(eye[0] - 180, eye[2] - 65) < 130) {
+    // unter Wasser rechnet der Shader alles dunkler, die Tiere sollen trotzdem gut zu sehen sein
+    gl.uniform3f(U.uSun, ...S.sun.map(v => Math.max(v, 0.55) * 1.7)); drawArray(seaMesh(eye), IDENT); gl.uniform3f(U.uSun, ...S.sun);
+  }
   if (chase) drawArray(chaseMesh(), IDENT);
   const pm = peopleMesh(eye); if (pm.length) drawArray(pm, IDENT);
   if (Math.hypot(eye[0] - ball.x, eye[2] - ball.z) < far) drawArray(BALL_MESH, mul(mul(translate(ball.x, ball.y + 0.25, ball.z), rotY(Math.atan2(ball.vx, ball.vz))), rotX(ball.spin)));
@@ -4240,11 +4369,14 @@ function render() {
   if (S.night > 0.05) { gl.uniform1f(U.uAlpha, S.night * S.night); drawArray(starMesh, mul(translate(...eye), rotZ(S.a))); }
   gl.uniform2f(U.uFogR, far * 0.45, far);
   // Wasser und Wolken durchsichtig
-  gl.uniform1f(U.uAlpha, 0.72);
+  // im Glastunnel ist das Wasser klarer, damit man die Fische sieht
+  const clear = eye[0] > 138 && eye[1] < WL - 1 ? 0.25 : 0.72;
+  gl.uniform1f(U.uAlpha, clear);
+  if (clear < 0.5) gl.uniform2f(U.uHLc, 0.9, 0.001);
   gl.uniformMatrix4fv(U.uModel, false, IDENT);
   for (const c of vis) if (c.wa.n) { gl.bindBuffer(gl.ARRAY_BUFFER, c.wa.buf); attribs(true); gl.drawArrays(gl.TRIANGLES, 0, c.wa.n); }
-  if (S.night > 0.1 && Math.hypot(eye[0] - SEAISLE.x, eye[2] - SEAISLE.z) < 130) { gl.uniform1f(U.uAlpha, 0.22 * S.night); drawArray(beamMesh(), IDENT); gl.uniform1f(U.uAlpha, 0.72); }
-  if (heist) { gl.uniform1f(U.uAlpha, 0.45); drawArray(coneMesh(), IDENT); gl.uniform1f(U.uAlpha, 0.72); }
+  if (S.night > 0.1 && Math.hypot(eye[0] - SEAISLE.x, eye[2] - SEAISLE.z) < 130) { gl.uniform1f(U.uAlpha, 0.22 * S.night); drawArray(beamMesh(), IDENT); gl.uniform1f(U.uAlpha, clear); }
+  if (heist) { gl.uniform1f(U.uAlpha, 0.45); drawArray(coneMesh(), IDENT); gl.uniform1f(U.uAlpha, clear); }
   drawArray(oceanMesh, IDENT);
   gl.uniform1f(U.uAlpha, 0.85);
   gl.uniform2f(U.uFogR, 150, 300);
