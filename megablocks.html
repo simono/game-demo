@@ -2503,6 +2503,7 @@ const BUS_STOPS = [['Polizei', 33], ['Mitte', 65], ['Flughafen', 97]].map(([name
 function carModel(v) {
   const o = [], blink = Math.floor(time * 6) % 2 === 0, body = v.color || '#f2f4f7';
   vbox(o, -1, 0.35, -2, 1, 0.95, 2, body);
+  if (v.gang) goldBanana(o, 0, 2.1, 0, 2);
   if (v.agent) vbox(o, -1.02, 0.62, -1.7, 1.02, 0.7, 1.7, '#e0b43a');
   else if (!v.civ) vbox(o, -1.02, 0.45, -1.7, 1.02, 0.72, 1.7, '#1f4fd1');
   vbox(o, -0.88, 0.95, -1.15, 0.88, 1.5, 0.75, '#26364c');
@@ -3010,7 +3011,7 @@ function peopleUpdate(dt) {
 }
 // Mensch aus Quadern: Beine und Arme schwingen beim Laufen, Fans reißen beim Tor die Arme hoch
 function personMesh(p, out) {
-  const o = [], t = p.tall, sw = Math.sin(p.phase) * 0.22, up = p.region === 'fan' && cheer > 0;
+  const o = [], t = p.tall, sw = Math.sin(p.phase) * 0.22, up = p.region === 'fan' && cheer > 0 || p.region === 'caught';
   for (const s of [-1, 1]) vbox(o, s * 0.2 - 0.09, 0, -0.09 + sw * s, s * 0.2 + 0.09, 0.8 * t, 0.09 + sw * s, p.pants);
   vbox(o, -0.27, 0.8 * t, -0.15, 0.27, 1.4 * t, 0.15, p.shirt);
   for (const s of [-1, 1]) {
@@ -3462,7 +3463,7 @@ function nearVehicle() {
   if (heist) return null;
   let best = null;
   for (const v of vehicles) {
-    if (v.auto) continue;
+    if (v.auto || v.gang) continue;
     // Agentenauto und Motorrad nur unten in der Basis, nicht durch den Hallenboden darüber
     if (v.agent && Math.abs(v.y - pl.y) > 2) continue;
     let d = Math.hypot(v.x - pl.x, v.z - pl.z, (v.y - pl.y) * 0.5);
@@ -3498,6 +3499,7 @@ function toggleRide() {
     }
     if (v.svc) { startMission(v); return; }
     say(v.type === 'train' ? `${vicon(v)} Alle einsteigen! GAS zum Losfahren.` : v.type === 'bus' ? '🚌 Fahr zu den Haltestellen mit dem grünen H!' : v.type === 'plane' ? '✈️ Gas geben, schnell werden, dann hochziehen!' : v.model === 'sub' ? (touchUI ? '🤿 GAS fahren · Joystick hoch/runter = auftauchen/tauchen' : '🤿 W fahren · A D lenken · ↓ tauchen · ↑ auftauchen') : v.type === 'boat' ? '🚤 Leinen los!' : v.type === 'ski' ? '⛷️ Fahr durch die Fähnchen bis ins Tal! BREMSE bremst.' : v.moto ? '🏍️ Brumm brumm! Durch den Geheimtunnel geht es nach draußen.' : v.agent ? '🕶️ Agentenauto! Der Geheimtunnel führt nach Süden ins Freie.' : v.type === 'heli' ? (touchUI ? '🚁 GAS = hoch, BREMSE = runter, Joystick = fliegen und drehen' : '🚁 W hoch · S runter · ↑ ↓ vor/zurück · A D drehen') : '🚓 Los geht’s!', 3);
+    if (v.agent && chaseReady) chaseStart();
     return;
   }
   const v = riding;
@@ -3576,6 +3578,8 @@ function heistEnd(won) {
   const stars = 1 + (h.caught === 0) + (h.t < 75);
   if (stars > heistBest) { heistBest = stars; try { localStorage.setItem('megablocksHeist', stars); } catch (e) {} }
   say(`🍌 Geschafft! ${'⭐'.repeat(stars)} in ${Math.round(h.t)} s${stars < 3 ? h.caught ? ' · Ohne Erwischen gibt es mehr!' : ' · Schneller als 75 s gibt mehr!' : ' · Perfekt!'}`, 6);
+  chaseReady = true;
+  setTimeout(() => { if (chaseReady && !chase) say('🚨 Die Bande flieht mit dem Auto! Schnell ins Agentenauto!', 6); }, 6200);
   burst(pl.x, pl.y + 2, pl.z + 1, 40, 3, [[1.05, 0.85, 0.2], [1.05, 1.05, 0.5]], 1.6, 1, true, 0.12);
   [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
 }
@@ -3678,6 +3682,108 @@ function drawHeist() {
   txt('👁️', bx - 16, 49, 18);
 }
 
+// ── Verfolgungsjagd ─────────────────────────────────────────────────
+// Die Schattenbande flieht mit der Banane: von der Landebahn auf die Hauptstraße und dann immer rund um die Stadt.
+// Nah dranbleiben oder rammen füllt den Balken, bei voll hält sie an. Unterwegs wirft sie Bananenschalen.
+let chase = null, chaseReady = false, chaseBest = +localStorage.getItem('megablocksChase') || 0;
+const CHASE_TIME = 150, CHASE_NEAR = 8;
+const chaseShown = () => state === 'play' && !chase && riding && riding.agent;
+const CHASE_PATH = (() => {
+  const lead = [], loop = loopPath([[64, 79], [64, 39], [24, 39], [24, 79]], 1.25, 4);
+  for (let x = 46; x < 60; x += 0.5) lead.push({ x, z: 109 });
+  for (let t = 0; t < 1; t += 0.05) { const u = 1 - t; lead.push({ x: u * u * 60 + 2 * u * t * 65.25 + t * t * 65.25, z: u * u * 109 + 2 * u * t * 109 + t * t * 103 }); }
+  for (let z = 103; z > 70; z -= 0.5) lead.push({ x: 65.25, z });
+  return { lead, loop, join: nearestOn(loop, 65.25, 70) };
+})();
+const chaseAt = i => { const { lead, loop, join } = CHASE_PATH; return i < lead.length ? lead[i] : loop[(i - lead.length + join) % loop.length]; };
+function chaseStart() {
+  chaseReady = false;
+  const v = riding, inside = v.y < 16.5 && v.z < DOOR.z + 2 && Math.abs(v.x - BASE.x0 - 6) < 14 && groundBelow(v.x, v.z, SY - 1).y > v.y + 3;
+  // aus der Basis heraus wartet die Bande auf der Landebahn, draußen startet sie ein Stück vor dir
+  let pi = 0;
+  if (!inside) { let bd = 1e9; const n = CHASE_PATH.lead.length + CHASE_PATH.loop.length; for (let i = 0; i < n; i++) { const q = chaseAt(i), d = Math.hypot(q.x - v.x, q.z - v.z); if (d < bd) { bd = d; pi = i; } } pi += 50; }
+  const a = chaseAt(pi), b = chaseAt(pi + 2);
+  const g = { type: 'car', gang: true, civ: true, color: '#5b2a91', x: a.x, y: groundBelow(a.x, a.z, 20).y, z: a.z, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: 0, roll: 0, speed: 0, top: 17, turn: 2.4, turnSpd: 3 };
+  vehicles.push(g);
+  chase = { g, pi, t: 0, meter: 0, wait: inside, ram: 0, slip: 0, drop: 5, stuck: 0, peels: [], done: 0, crew: [] };
+  say(inside ? '🚨 Die Bande flieht! Raus durch den Tunnel, hinterher!' : '🚨 Da vorne ist die Bande! Hinterher!', 3.5);
+  [660, 880, 660, 880].forEach((n, i) => setTimeout(() => tone(n, 0.18, 'square', 0.04), i * 190));
+}
+function chaseStop() { const i = vehicles.indexOf(chase.g); if (i >= 0) vehicles.splice(i, 1); chase = null; }
+function gangDrive(dt) {
+  const c = chase, g = c.g, d = i => { const q = chaseAt(i); return Math.hypot(q.x - g.x, q.z - g.z); };
+  for (let k = 0; k < 20 && d(c.pi + 1) <= d(c.pi); k++) c.pi++;
+  const near = Math.hypot(g.x - pl.x, g.z - pl.z);
+  // weit weg fährt sie langsamer, damit du sie wieder einholst
+  let want = near > 45 ? 6 : near > 25 ? 8 : near > 13 ? 10.5 : 13, side = 0;
+  const a = chaseAt(c.pi + 3), b = chaseAt(c.pi + 8), e = chaseAt(c.pi + 14), turn = Math.abs(angDiff(Math.atan2(b.x - a.x, b.z - a.z), Math.atan2(e.x - b.x, e.z - b.z)));
+  if (turn > 0.05) want = Math.min(want, Math.max(5, 9 / turn / 1.6));
+  if (c.ram > 2) want = Math.min(want, 5);
+  // langsame Autos davor links überholen
+  const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw);
+  for (const o of vehicles) if (o !== g && o !== riding && (o.type === 'car' || o.type === 'bus') && Math.abs(o.y - g.y) < 2) { const dx = o.x - g.x, dz = o.z - g.z, al = dx * fx + dz * fz; if (al > 0 && al < 13 && Math.abs(dx * fz - dz * fx) < 2) side = 2.5; }
+  c.side = (c.side || 0) + clamp(side - (c.side || 0), -4 * dt, 4 * dt);
+  const q = chaseAt(c.pi + 7), q2 = chaseAt(c.pi + 8), l = Math.hypot(q2.x - q.x, q2.z - q.z) || 1, tx = q.x + (q2.z - q.z) / l * c.side, tz = q.z - (q2.x - q.x) / l * c.side;
+  driveCar(g, dt, { gas: g.speed < want - 0.3, brake: g.speed > want + 0.3, steer: clamp(angDiff(g.yaw, Math.atan2(tx - g.x, tz - g.z)) * 2.5, -1, 1) }, true);
+  c.stuck = Math.abs(g.speed) < 1 ? c.stuck + dt : 0;
+  if (c.stuck > 2 || d(c.pi) > 7) { const p = chaseAt(c.pi + 2), p2 = chaseAt(c.pi + 4); Object.assign(g, { x: p.x, z: p.z, y: groundBelow(p.x, p.z, 20).y, yaw: Math.atan2(p2.x - p.x, p2.z - p.z), speed: 4 }); c.stuck = 0; }
+}
+function chaseUpdate(dt) {
+  if (!chase) return;
+  const c = chase, g = c.g, me = riding && riding.type !== 'ride' ? riding : null;
+  if (c.done > 0) { c.done -= dt; if (c.done <= 0) chaseStop(); return; }
+  if (c.wait) { if (pl.z > DOOR.z + 1 || Math.hypot(pl.x - g.x, pl.z - g.z) < 12) { c.wait = false; say('💨 Da ist das lila Auto! Bleib nah dran!', 3); } return; }
+  c.t += dt; c.ram = Math.max(0, c.ram - dt);
+  gangDrive(dt);
+  const dist = Math.hypot(g.x - pl.x, g.z - pl.z), close = me && dist < CHASE_NEAR && Math.abs(g.y - pl.y) < 8;
+  c.meter = clamp(c.meter + (close ? dt / 11 : -dt / 20), 0, 1);
+  if (me && dist < 3.4 && Math.abs(g.y - pl.y) < 2 && Math.abs(me.speed) > 2 && !c.ram) {
+    c.ram = 2.5; c.meter = Math.min(1, c.meter + 0.12); g.speed *= 0.5; me.speed *= 0.6; SFX.bump(); say('💥 Volltreffer!', 1.2);
+    burst(g.x, g.y + 0.8, g.z, 14, 3, [[1.05, 0.7, 0.2], [0.7, 0.7, 0.7]], 0.6, 6, false, 0.1);
+  }
+  // Bananenschalen: hinter dem Auto fallen lassen, wenn du ihm folgst
+  c.drop -= dt;
+  if (c.drop <= 0 && dist < 25 && g.speed > 5) {
+    c.drop = 8; const x = g.x - Math.sin(g.yaw) * 3, z = g.z - Math.cos(g.yaw) * 3;
+    c.peels.push({ t: c.t, x, z, y: groundBelow(x, z, g.y + 1).y }); c.peels = c.peels.filter(p => c.t - p.t < 15);
+    tone(500, 0.15, 'sine', 0.04, -250);
+  }
+  if (me && me.type === 'car') {
+    const hitP = c.peels.findIndex(p => Math.hypot(p.x - me.x, p.z - me.z) < 1.5 && Math.abs(p.y - me.y) < 1.5);
+    if (hitP >= 0) { c.peels.splice(hitP, 1); c.slip = 0.7; me.speed *= 0.5; say('🍌 Hoppla, eine Bananenschale!', 1.6); tone(900, 0.5, 'sine', 0.05, -600); }
+    // einmal um die eigene Achse schleudern, danach geht es in derselben Richtung weiter
+    if (c.slip > 0) { const k = Math.min(dt, c.slip); me.yaw += k / 0.7 * 2 * Math.PI; c.slip -= k; if (c.slip <= 0) c.slip = 0; }
+  }
+  if (c.meter >= 1) {
+    c.done = 14; c.peels = []; g.speed = 0; g.braking = true;
+    c.crew = [1, -1].map((s, i) => ({ region: 'caught', x: g.x + Math.cos(g.yaw) * 1.7 * s, z: g.z - Math.sin(g.yaw) * 1.7 * s, y: g.y, yaw: g.yaw + Math.PI, phase: 0, hop: 0, shirt: '#3b2357', pants: '#17191e', skin: SKIN[i], hair: '#17191e', tall: 1.05 }));
+    const stars = c.t < 45 ? 3 : c.t < 80 ? 2 : 1;
+    if (stars > chaseBest) { chaseBest = stars; try { localStorage.setItem('megablocksChase', stars); } catch (e) {} }
+    say(`🚔 Geschnappt! ${'⭐'.repeat(stars)} in ${Math.round(c.t)} s · Die Banane ist gerettet!`, 6);
+    burst(g.x, g.y + 2.5, g.z, 40, 3, [[1.05, 0.85, 0.2], [1.05, 1.05, 0.5]], 1.6, 1, true, 0.12);
+    [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
+  } else if (c.t > CHASE_TIME) { chaseStop(); say('💨 Die Bande ist entkommen! Versuch es gleich nochmal.', 4); }
+}
+function chaseMesh() {
+  const o = [], c = chase, g = c.g;
+  for (const p of c.peels) for (let k = 0; k < 4; k++) obox(o, p.x + Math.sin(k * 1.57) * 0.25, p.y + 0.08, p.z + Math.cos(k * 1.57) * 0.25, k * 1.57, 0.1, 0.05, 0.28, [1.5, 1.2, 0.2]);
+  if (!c.done) { const y = g.y + 4 + Math.sin(time * 5) * 0.25; for (let k = 0; k < 4; k++) obox(o, g.x, y + k * 0.25, g.z, time * 2, 0.1 + k * 0.14, 0.125, 0.1 + k * 0.14, [1.5, 0.2, 0.15]); }
+  for (const p of c.crew) personMesh(p, o);
+  return o;
+}
+function drawChase() {
+  const c = chase, w = W(), h = H(), g = c.g;
+  if (c.done) return;
+  const yaw = riding && riding.type !== 'ride' ? riding.yaw : pl.yaw, a = angDiff(yaw, Math.atan2(g.x - pl.x, g.z - pl.z)), d = Math.hypot(g.x - pl.x, g.z - pl.z), y = 40;
+  // Pfeil zur Bande, Abstand, Zeit und der Fang-Balken
+  hx.save(); hx.translate(w / 2 - 82, y); hx.rotate(-a);
+  hx.fillStyle = '#ff4b4b'; hx.strokeStyle = '#fff'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(0, -15); hx.lineTo(11, 11); hx.lineTo(0, 5); hx.lineTo(-11, 11); hx.closePath(); hx.fill(); hx.stroke(); hx.restore();
+  txt(c.wait ? '🚨 Raus durch den Tunnel!' : `${Math.round(d)} m · ⏱️ ${Math.max(0, Math.ceil(CHASE_TIME - c.t))} s`, w / 2 - 60, 24, 16, '#fff', 'left', 800);
+  const bw = 150, bx = w / 2 - 60;
+  rr(bx, 40, bw, 16, 8); hx.fillStyle = 'rgba(0,0,0,0.5)'; hx.fill();
+  if (c.meter > 0.02) { rr(bx, 40, Math.max(16, bw * c.meter), 16, 8); hx.fillStyle = d < CHASE_NEAR ? '#5dff8a' : '#ffb03b'; hx.fill(); }
+}
+
 // ── Geheimcode für den Aufzug in die Basis ──────────────────────────
 // Nur eine Prüfsumme steht hier, damit man den Code nicht im Programmtext lesen kann
 const CODE_SUM = 145510069, CODE_LEN = 4;
@@ -3741,7 +3847,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (state !== 'play') { if (e.code === 'Enter' || e.code === 'Space') start(); return; }
   if (e.code === 'KeyE' || e.code === 'KeyF') toggleRide();
-  if (e.code === 'KeyT') { if (roofShown()) liftGo(vehicles.find(v => v.kind === 'lift'), ROOF.y); else toggleSwitch(); }
+  if (e.code === 'KeyT') { if (roofShown()) liftGo(vehicles.find(v => v.kind === 'lift'), ROOF.y); else if (chaseShown()) chaseStart(); else toggleSwitch(); }
   if (e.code === 'KeyN') skipTime();
   const n = '1234567890'.indexOf(e.key);
   if (n >= 0 && n < HOTBAR.length) { sel = n; SFX.pick(); }
@@ -3796,6 +3902,7 @@ hud.addEventListener('pointerdown', e => {
   if (!riding && !heist && hit(L.hotbar, x, y)) { sel = clamp(fl((x - L.hotbar.x) / L.hotbar.slot), 0, HOTBAR.length - 1); SFX.pick(); return; }
   if (doorShown() && hit(L.door, x, y)) { toggleRide(); return; }
   if (riding && riding.type === 'train' && hit(L.sw, x, y)) { toggleSwitch(); return; }
+  if (chaseShown() && hit(L.sw, x, y)) { chaseStart(); return; }
   if (roofShown() && hit(L.sw, x, y)) { liftGo(vehicles.find(v => v.kind === 'lift'), ROOF.y); return; }
   if (!touchUI && e.pointerType === 'mouse') {
     if (!locked && (!riding || riding.type === 'ride')) { hud.requestPointerLock && hud.requestPointerLock(); return; }
@@ -3888,6 +3995,7 @@ function update(dt) {
   ballUpdate(dt);
   peopleUpdate(dt);
   heistUpdate(dt);
+  chaseUpdate(dt);
   missionUpdate(dt);
   ridesUpdate(dt);
 }
@@ -3987,6 +4095,7 @@ function render() {
   for (const v of vehicles) if (v.kind === 'cable' && v.cabins) v.cabins.forEach(cb => drawArray(CABIN, mul(mul(translate(cb.x, cb.y, cb.z), rotY(CABLE.yaw)), rotZ(v.sway || 0))));
   if (PARTS.length) drawArray(partsMesh(), IDENT);
   if (Math.hypot(eye[0] - 142, eye[2] - 197) < far + 20) { if (!SLIDE_MESH) buildSlideMesh(); drawArray(SLIDE_MESH, IDENT); drawArray(poolMesh(), IDENT); }
+  if (chase) drawArray(chaseMesh(), IDENT);
   const pm = peopleMesh(eye); if (pm.length) drawArray(pm, IDENT);
   if (Math.hypot(eye[0] - ball.x, eye[2] - ball.z) < far) drawArray(BALL_MESH, mul(mul(translate(ball.x, ball.y + 0.25, ball.z), rotY(Math.atan2(ball.vx, ball.vz))), rotX(ball.spin)));
   for (const v of vehicles) if (v.kind === 'coaster' && v.cars) for (const c of v.cars) drawArray(coasterCar, mul(mul(translate(c.x, c.y, c.z), rotY(c.yaw)), rotX(-c.pitch)));
@@ -4102,6 +4211,13 @@ function drawHUD() {
     txt(riding ? '🚪 Aussteigen' : !v ? (heist ? '🪜 Zurück nach oben' : '🍌 Mission starten') : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : `${vicon(v)} Einsteigen`, 0, 0, 17);
     hx.restore();
     if (!touchUI) txt('Taste E', d.x + d.w / 2, d.y + d.h + 12, 12, '#fff', 'center', 700);
+  }
+  if (chase) drawChase();
+  if (chaseShown()) {
+    const sb = L.sw;
+    rr(sb.x, sb.y, sb.w, sb.h, 12); hx.fillStyle = 'rgba(200,40,40,0.88)'; hx.fill();
+    hx.strokeStyle = 'rgba(255,255,255,0.7)'; hx.lineWidth = 2; hx.stroke();
+    txt(`🚨 Verfolgungsjagd${touchUI ? '' : ' (Taste T)'}`, sb.x + sb.w / 2, sb.y + sb.h / 2, 15);
   }
   if (roofShown()) {
     const sb = L.sw;
