@@ -152,6 +152,8 @@ function vnoise(x, z, s) {
 const fbm = (x, z) => vnoise(x / 34, z / 34, 1) * 0.6 + vnoise(x / 15, z / 15, 2) * 0.28 + vnoise(x / 7, z / 7, 3) * 0.12;
 const LAKE = { x: 98, z: 42 }, RUNWAY = { x0: 14, x1: 114, z0: 104, z1: 114, y: 17 }, ROAD = { x0: 61, x1: 67, z0: 11, z1: 104 };
 const SEAISLE = { x: 185, z: 63, rx: 14.5, rz: 16.5, tower: { x: 190, z: 56, y: 16 }, chest: { x: 176, z: 74 }, pier: { x0: 165, z: 59 } };
+// Auf der Leuchtturminsel: Eisstand und Piratenhöhle. Der Totenkopf schaut nach Westen, die Treppe führt nach Osten hinunter unter den Leuchtturm
+const ICE = { x: 177, z: 62 }, CAVE = { face: 175, z: 53, x0: 183, x1: 190, z0: 49, z1: 58, y: 6 };
 const PLAZA = { x0: 50, x1: 78, z0: 12, z1: 32 };
 // Großer Flughafen im Süden: Vorfeld, Terminal mit Tower, großer Hangar, zweite Startbahn
 // Frachthafen im Osten: Kai mit Straße, Containerlager und Kränen, Hafenbecken offen zum Meer
@@ -1153,6 +1155,36 @@ function palm(x, y, z, t) {
   setRaw(tx, ty + 1, z, LEAVES);
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { setRaw(tx + dx, ty + 1, z + dz, LEAVES); setRaw(tx + dx * 2, ty, z + dz * 2, LEAVES); }
 }
+// Piratenhöhle: Felsen mit Totenkopf, dahinter die Treppe und unten die Höhle
+function buildCave(G) {
+  const C = CAVE, rock = (x, y, z) => { if (!BL[get(x, y, z)].solid) setRaw(x, y, z, STONE); };
+  const skull = ['.WWWWW.', 'WWWWWWW', 'WEEWEEW', 'WEEWEEW', 'WWWEWWW', 'WWDDDWW', '.WDDDW.'];
+  for (let x = C.face; x < C.face + 5; x++) for (let d = -3; d <= 3; d++) {
+    const top = [6, 6, 5, 3, 2][x - C.face] - (Math.abs(d) === 3 ? 1 : 0);
+    for (let y = 4; y < G; y++) rock(x, y, C.z + d);
+    for (let y = G; y <= G + top; y++) setRaw(x, y, C.z + d, STONE);
+  }
+  skull.forEach((row, i) => [...row].forEach((c, k) => { const y = G + 6 - i, z = C.z - 3 + k; setRaw(C.face, y, z, c === '.' ? STONE : c === 'W' ? WHITE : c === 'E' ? ASPHALT : AIR); }));
+  for (const d of [-2, 2]) setRaw(C.face, G + 3, C.z + d, RED);
+  // Höhle: Wände aus Stein, damit nirgends Wasser hereinkommt
+  for (let x = C.x0 - 1; x <= C.x1 + 1; x++) for (let z = C.z0 - 1; z <= C.z1 + 1; z++) for (let y = C.y - 1; y <= C.y + 4; y++) {
+    const edge = x < C.x0 || x > C.x1 || z < C.z0 || z > C.z1 || y === C.y + 4;
+    setRaw(x, y, z, y < C.y ? ((x * 7 + z * 3) % 5 ? SAND : STONE) : edge ? STONE : AIR);
+  }
+  // runde Ecken, sonst sieht es aus wie ein Zimmer
+  for (const x of [C.x0, C.x1]) for (const z of [C.z0, C.z1]) for (let y = C.y; y < C.y + 4; y++) setRaw(x, y, z, STONE);
+  for (let k = 0; k < C.x0 - C.face; k++) for (let d = -1; d <= 1; d++) {
+    const x = C.face + k, f = G - k;
+    setRaw(x, f - 1, C.z + d, k % 2 ? STONE : PLANKS);
+    for (let y = f; y < f + (k ? 3 : 2); y++) setRaw(x, y, C.z + d, AIR);
+    if (k) setRaw(x, f + 3, C.z + d, STONE);
+    if (d) for (let y = f - 1; y < f + 3; y++) rock(x, y, C.z + d * 2);
+  }
+  for (const [x, z] of [[C.x0 + 2, C.z0 - 1], [C.x1 - 2, C.z0 - 1], [C.x0 + 2, C.z1 + 1], [C.x1 - 2, C.z1 + 1], [C.x1 + 1, C.z - 1], [C.x1 + 1, C.z + 3]]) setRaw(x, C.y + 2, z, LAMP);
+  setRaw(C.face + 4, G - 3, C.z - 2, LAMP);
+  for (const [x, y, z] of [[184, 0, 58], [185, 0, 58], [184, 1, 58], [186, 0, 49], [190, 0, 56]]) setRaw(x, C.y + y, z, LOG);
+  for (const [x, z] of [[190, 51], [190, 52], [189, 50]]) setRaw(x, C.y, z, GOLD);
+}
 function buildSeaIsle() {
   const S = SEAISLE, { x: cx, z: cz, y: Y } = S.tower;
   // Leuchtturm: rot-weiß gestreift, innen eine Wendeltreppe um die Säule, oben ein Balkon rund um das Licht
@@ -1189,7 +1221,7 @@ function buildSeaIsle() {
     if (z !== P.z + 1 && (x - P.x0) % 4 === 0) for (let y = WL - 1; y > 0 && get(x, y, z) === WATER; y--) setRaw(x, y, z, LOG);
   }
   for (const z of [P.z, P.z + 2]) { setRaw(P.x0, WL + 1, z, LOG); setRaw(P.x0, WL + 2, z, LAMP); }
-  for (const [x, z, t] of [[176, 56, 5], [186, 51, 4], [181, 64, 4], [193, 63, 5], [174, 65, 4], [181, 76, 5], [195, 71, 4], [177, 50, 4], [191, 77, 4]]) palm(x, heights[z * SX + x], z, t);
+  for (const [x, z, t] of [[193, 63, 5], [172, 65, 4], [181, 76, 5], [195, 71, 4], [191, 77, 4]]) palm(x, heights[z * SX + x], z, t);
   // Zeltplatz auf der Südwiese: zwei Zelte und ein Lagerfeuer mit Baumstämmen zum Sitzen
   for (const [tx, col] of [[184, RED], [191, GOLD]]) for (let z = 72; z <= 75; z++) for (let d = -2; d <= 2; d++) {
     for (let y = 4; y < G; y++) if (!BL[get(tx + d, y, z)].solid) setRaw(tx + d, y, z, DIRT);
@@ -1199,6 +1231,16 @@ function buildSeaIsle() {
   }
   setRaw(178, G - 1, 70, STONE); setRaw(178, G, 70, LAMP);
   for (const [x, z] of [[176, 70], [180, 70], [178, 72]]) setRaw(x, G, z, LOG);
+  // Eisstand: Theke nach Westen; die Eistüte auf dem Dach ist ein Modell
+  for (let z = ICE.z; z < ICE.z + 3; z++) for (let x = ICE.x; x < ICE.x + 3; x++) {
+    const corner = x !== ICE.x + 1 && z !== ICE.z + 1;
+    if (corner) for (let y = G; y < G + 3; y++) setRaw(x, y, z, WHITE);
+    else if (x === ICE.x || z !== ICE.z + 1) setRaw(x, G, z, PLANKS);
+    setRaw(x, G + 3, z, (x + z) % 2 ? RED : WHITE);
+  }
+  buildCave(G);
+  // Loch im Geländer vom Balkon: hier beginnt die Wasserrutsche
+  for (const y of [Y + 12, Y + 13]) setRaw(cx, y, cz - 3, AIR);
   // Pfeiler unter Gleis und Bahnsteig
   for (const [x, z] of [[165, 67], [175, 67], [183, 67], [191, 67], [165, 62], [175, 62], [183, 62]]) for (let y = TRACK.y - 2; y > 0 && !hard(get(x, y, z)); y--) setRaw(x, y, z, BRICK);
   // Rotes Kreuz im Sand: darunter liegt der Schatz
@@ -2209,19 +2251,35 @@ const SLIDE = (() => {
   pts[n - 1].yaw = pts[n - 2].yaw;
   return { pts, L: (n - 1) * st, st };
 })();
-const slideAt = s => { const P = SLIDE.pts, f = clamp(s / SLIDE.st, 0, P.length - 1), i = Math.min(fl(f), P.length - 2), t = f - i, a = P[i], b = P[i + 1]; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw }; };
+const slideAt = (s, S = SLIDE) => { const P = S.pts, f = clamp(s / S.st, 0, P.length - 1), i = Math.min(fl(f), P.length - 2), t = f - i, a = P[i], b = P[i + 1]; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw }; };
+// Zweite Rutsche: vom Balkon des Leuchtturms fast zweimal rundherum und dann nach Norden ins Meer
+const SLIDE2 = (() => {
+  const T = SEAISLE.tower, cx = T.x + 0.5, cz = T.z + 0.5, Y = T.y + 12, pts = [], st = 0.25;
+  const add = (x, z) => { const q = pts[pts.length - 1]; if (q) q.yaw = Math.atan2(x - q.x, z - q.z); pts.push({ x, z, yaw: q ? q.yaw : 0 }); };
+  // am Anfang weiter außen, damit die Rutsche an den Ecken vom Balkon vorbeikommt
+  for (let z = cz - 2.6; z > cz - 4.9; z -= st) add(cx, z);
+  const A = Math.PI * 3.5, rad = a => 4.8 + 0.9 * Math.max(0, 1 - a / Math.PI);
+  for (let a = 0.03; a <= A; a += st / rad(a)) add(cx + Math.sin(a) * rad(a), cz - Math.cos(a) * rad(a));
+  for (let z = cz - st; z > 42; z -= st) add(cx - 4.8, z);
+  // erst über die Wiese und den Strand hinweg, dann steiler ins Wasser
+  const n = pts.length, e = n - 1 - 30;
+  pts.forEach((p, i) => { p.y = i < 5 ? Y + 0.1 : i < e ? Y + 0.1 - (Y - 14.6) * (i - 4) / (e - 4) : 14.7 - 2.6 * (i - e) / 30; });
+  pts[n - 1].yaw = pts[n - 2].yaw;
+  return { pts, L: (n - 1) * st, st, water: WL, max: 11 };
+})();
 function slideUpdate(v, dt) {
   if (riding !== v) { v.s = 0; v.speed = 0; return; }
-  v.speed = Math.min(9, v.speed + 7 * dt); v.s += v.speed * dt;
-  const p = slideAt(v.s);
+  const S = v.slide || SLIDE, water = S.water || POOL.y;
+  v.speed = Math.min(S.max || 9, v.speed + 7 * dt); v.s += v.speed * dt;
+  const p = slideAt(v.s, S);
   v.seat = { x: p.x, y: p.y - 0.25, z: p.z }; v.seatYaw = p.yaw; v.seatPitch = -0.25;
-  if (v.s >= SLIDE.L) {
-    riding = null; Object.assign(pl, { x: p.x, y: POOL.y - 1.2, z: p.z, vy: -3, yaw: p.yaw, pitch: 0 });
-    burst(p.x, POOL.y, p.z, 40, 4, [[0.7, 0.85, 1], [1, 1, 1]], 0.9, 12, false, 0.12);
+  if (v.s >= S.L) {
+    riding = null; Object.assign(pl, { x: p.x, y: water - 1.2, z: p.z, vy: -3, yaw: p.yaw, pitch: 0 });
+    burst(p.x, water, p.z, 40, 4, [[0.7, 0.85, 1], [1, 1, 1]], 0.9, 12, false, 0.12);
     tone(200, 0.4, 'sawtooth', 0.04, -150); say('💦 PLATSCH!', 2);
   }
 }
-let SLIDE_MESH = null;
+let SLIDE_MESH = null, SLIDE2_MESH = null;
 const LOUNGERS = [131, 136, 141, 146].map((x, k) => ({ x: x + 1.9, z: POOL.z0 + 2.6, col: [[0.85, 0.15, 0.15], [0.12, 0.31, 0.82], [0.18, 0.62, 0.28], [0.95, 0.76, 0.19]][k] }));
 function poolMesh() {
   const o = [];
@@ -2240,6 +2298,19 @@ function buildSlideMesh() {
     if (i % 12 === 6 && p.y > POOL.y + 0.5) obox(o, p.x, (POOL.y + p.y - 0.17) / 2, p.z, 0, 0.08, (p.y - 0.17 - POOL.y) / 2, 0.08, wh);
   });
   SLIDE_MESH = new Float32Array(o);
+}
+function buildSlide2Mesh() {
+  const o = [], a = [0.2, 0.72, 0.95], b = [0.45, 0.85, 1], rim = [0.98, 0.5, 0.15], wh = [0.95, 0.95, 0.97], T = SEAISLE.tower, cx = T.x + 0.5, cz = T.z + 0.5;
+  SLIDE2.pts.forEach((p, i) => {
+    obox(o, p.x, p.y - 0.1, p.z, p.yaw, 0.55, 0.07, SLIDE2.st * 0.62, i % 8 < 4 ? a : b);
+    for (const sd of [-1, 1]) obox(o, p.x + Math.cos(p.yaw) * 0.55 * sd, p.y + 0.12, p.z - Math.sin(p.yaw) * 0.55 * sd, p.yaw, 0.05, 0.25, SLIDE2.st * 0.62, rim);
+    // rund um den Turm halten Arme die Rutsche, draußen am Strand stehen Pfosten
+    if (i % 14 !== 7 || i < 30) return;
+    const d = Math.hypot(p.x - cx, p.z - cz), ang = Math.atan2(p.x - cx, p.z - cz);
+    if (p.z > cz - 1.5 || p.y > 16.5) { if (p.y < T.y + 10.5) obox(o, cx + Math.sin(ang) * (d + 2.4) / 2, p.y - 0.24, cz + Math.cos(ang) * (d + 2.4) / 2, ang, 0.08, 0.08, (d - 2.4) / 2, wh); }
+    else { const g = heights[fl(p.z) * SX + fl(p.x)]; if (p.y - 0.2 > g) obox(o, p.x, (g + p.y - 0.2) / 2, p.z, 0, 0.08, (p.y - 0.2 - g) / 2, 0.08, wh); }
+  });
+  SLIDE2_MESH = new Float32Array(o);
 }
 // Geheimaufzug zwischen Basis, Eingangshalle und Dach; am Ziel steigst du von selbst aus
 const LIFT_SAY = {
@@ -2976,6 +3047,7 @@ function placeVehicles() {
     cars: [[0.85, 0.15, 0.15], [0.12, 0.31, 0.82], [0.95, 0.76, 0.19], [0.18, 0.62, 0.28], [0.6, 0.3, 0.75]].map((col, k) => ({ x: 140.5 + (k % 3) * 2.4, z: 144.5 + fl(k / 3) * 3, yaw: k * 1.3, sp: 0, kx: 0, kz: 0, tt: 0, tx: 143, tz: 146.5, col })) });
   vehicles.push({ type: 'ride', kind: 'tower', x: TOWER.x, y: PARK.y, z: 120.6, exitYaw: 0, p: 0, speed: 0, yaw: 0 });
   vehicles.push({ type: 'ride', kind: 'slide', x: 151.5, y: POOL.y + 5, z: 197.5, s: 0, speed: 0, yaw: 0 });
+  vehicles.push({ type: 'ride', kind: 'slide', slide: SLIDE2, x: SEAISLE.tower.x + 0.5, y: SEAISLE.tower.y + 12, z: SEAISLE.tower.z - 1.4, s: 0, speed: 0, yaw: 0 });
   // Feuerwehrauto in der Wache, Krankenwagen vor dem Krankenhaus
   for (const [i, kind] of ['ladder', 'tank', 'ladder'].entries()) vehicles.push({ type: 'car', svc: 'fire', kind, x: FIRE_ST.x0 + 2.5 + i * 4, y: CITY.y, z: 28.5, yaw: 0, pitch: 0, roll: 0, speed: 0, len: 7, top: 13, turn: 1.3, turnSpd: 3 });
   vehicles.push({ type: 'car', svc: 'fire', kind: 'cmd', x: FIRE_ST.x1 + 2.5, y: CITY.y, z: 29.5, yaw: 0, pitch: 0, roll: 0, speed: 0, len: 4.4, top: 18, turn: 1.8, turnSpd: 3 });
@@ -3164,7 +3236,7 @@ function walkUpdate(dt, inp) {
   let mx = fx * inp.fwd + rx * inp.side, mz = fz * inp.fwd + rz * inp.side;
   const ml = Math.hypot(mx, mz);
   if (ml > 1) { mx /= ml; mz /= ml; }
-  const sp = inWater ? 2.8 : 4.8;
+  const sp = inWater ? 2.8 : ice ? 6.5 : 4.8;
   if (inWater) { pl.vy = Math.max(pl.vy - 10 * dt, -2.5); if (inp.jump) pl.vy = 3.8; }
   else { pl.vy -= 24 * dt; if (inp.jump && pl.onGround) pl.vy = 8.4; }
   pl.vy = Math.max(pl.vy, -30);
@@ -3174,7 +3246,7 @@ function walkUpdate(dt, inp) {
   // Automatisch auf eine Stufe springen
   if ((bx || bz) && pl.onGround && ml > 0.3 && !collidesAt(pl.x + mx * 0.45, pl.y + 1.1, pl.z + mz * 0.45)) pl.vy = 8.4;
   // Im Wasser an einer Wand oder Stufe: hochschwimmen und hinausklettern, ohne dass man springen muss
-  else if ((bx || bz) && inWater && ml > 0.3) pl.vy = Math.max(pl.vy, 6);
+  else if ((bx || bz) && inWater && ml > 0.3) pl.vy = Math.max(pl.vy, BL[get(fl(pl.x), fl(pl.y + 1.2), fl(pl.z))].water ? 6 : 8.8);
   pl.x = clamp(pl.x, 0.35, SX - 0.35); pl.z = clamp(pl.z, 0.35, SZ - 0.35);
   if (pl.y < -8) respawn();
 }
@@ -3584,6 +3656,8 @@ function nearVehicle() {
   return best && best.v;
 }
 function toggleRide() {
+  if (iceShown()) { iceBuy(); return; }
+  if (chestShown()) { chestTry(); return; }
   if (hatchShown()) { if (heist) heistEnd(false); else heistStart(); return; }
   if (!riding) {
     const v = nearVehicle();
@@ -3751,6 +3825,97 @@ function heistMesh() {
   }
   return o;
 }
+// ── Eisstand und Piratenhöhle ───────────────────────────────────────
+// Die Truhe geht erst auf, wenn alle fünf Goldmünzen auf der Insel gefunden sind
+const COINS = [[166.5, WL + 1, 60.5], [188.5, SEAISLE.tower.y + 12, 58.5], [191.5, WL + 2, 74.5], [186.5, WL + 2, 65.5], [185.5, WL + 1, 78.5]];
+const CHEST = { x: 189.2, y: CAVE.y, z: 53.5 }, ICE_POS = { x: ICE.x + 0.5, z: ICE.z + 1.5 };
+const ICE_SORTS = [['🍓 Erdbeere', [1, 0.45, 0.55]], ['🍫 Schokolade', [0.42, 0.24, 0.13]], ['🍦 Vanille', [1, 0.93, 0.65]], ['💙 Schlumpfeis', [0.35, 0.65, 1]], ['🍏 Waldmeister', [0.45, 0.9, 0.4]]];
+const PIRATE = { region: 'pirate', shirt: '#b3262e', pants: '#23232b', skin: '#d9a066', hair: '#1d1d20', tall: 1.05, x: 187.4, y: CAVE.y, z: 56.4, yaw: 0, phase: 0, hop: 0 };
+const ICEMAN = { region: 'eis', shirt: '#ffffff', pants: '#2f6fd6', skin: '#f0c8a0', hair: '#7a4a21', tall: 1, x: ICE.x + 1.5, y: WL + 2, z: ICE.z + 1.5, yaw: -Math.PI / 2, phase: 0, hop: 0 };
+let isleQuest = { c: 0, open: false }, ice = null, iceNext = 0, chestLid = 0, caveSaid = 0;
+try { const q = JSON.parse(localStorage.getItem('megablocksPirat') || '{}'); isleQuest = { c: q.c | 0, open: !!q.open }; } catch (e) {}
+const questSave = () => { try { localStorage.setItem('megablocksPirat', JSON.stringify(isleQuest)); } catch (e) {} };
+const coinCount = () => COINS.filter((_, i) => isleQuest.c >> i & 1).length;
+const iceShown = () => !riding && !heist && Math.abs(pl.y - WL - 2) < 1.5 && Math.hypot(pl.x - ICE_POS.x, pl.z - ICE_POS.z) < 3;
+const chestShown = () => !riding && !isleQuest.open && Math.abs(pl.y - CHEST.y) < 1.5 && Math.hypot(pl.x - CHEST.x, pl.z - CHEST.z) < 2.6;
+function iceBuy() {
+  const [name, col] = ICE_SORTS[iceNext++ % ICE_SORTS.length];
+  ice = { col, t: 25 }; tone(880, 0.12, 'sine', 0.05); setTimeout(() => tone(1175, 0.18, 'sine', 0.05), 110);
+  say(`${name}! Mit Eis läufst du schneller.`, 3);
+}
+function chestTry() {
+  const n = coinCount();
+  if (n < COINS.length) { SFX.bump(); say(`🏴‍☠️ Die Truhe braucht 5 Goldmünzen. Du hast ${n}. Such auf der Insel!`, 4.5); return; }
+  isleQuest.open = true; questSave();
+  say('💎 Die Piratentruhe ist offen! Der ganze Schatz gehört dir!', 6);
+  for (const g of [3, 5]) burst(CHEST.x, CHEST.y + 0.8, CHEST.z, 50, g, [[1.5, 1.2, 0.3], [1.5, 0.4, 0.5], [0.4, 1.2, 1.5]], 2, 7, true, 0.12);
+  [523, 659, 784, 1047, 1319].forEach((n, i) => setTimeout(() => tone(n, 0.28, 'square', 0.04), i * 130));
+}
+function isleUpdate(dt) {
+  if (ice && (ice.t -= dt) <= 0) ice = null;
+  if (Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) > 45) return;
+  chestLid += ((isleQuest.open ? 1 : 0) - chestLid) * Math.min(1, dt * 3);
+  caveSaid -= dt;
+  if (riding) return;
+  COINS.forEach(([x, y, z], i) => {
+    if (isleQuest.c >> i & 1 || Math.hypot(pl.x - x, pl.z - z) > 1.2 || Math.abs(pl.y - y) > 1.5) return;
+    isleQuest.c |= 1 << i; questSave();
+    burst(x, y + 0.7, z, 18, 2, [[1.5, 1.2, 0.3]], 0.8, 4, true, 0.09); tone(988, 0.1, 'square', 0.04); setTimeout(() => tone(1319, 0.25, 'square', 0.04), 90);
+    const n = coinCount();
+    say(n < COINS.length ? `🪙 Goldmünze ${n} von 5!` : '🪙 Alle 5 Goldmünzen! Schnell zur Truhe in der Piratenhöhle!', 4);
+  });
+  const near = Math.hypot(pl.x - PIRATE.x, pl.z - PIRATE.z);
+  if (Math.abs(pl.y - CAVE.y) < 1.5 && near < 6) {
+    PIRATE.yaw = Math.atan2(pl.x - PIRATE.x, pl.z - PIRATE.z);
+    if (caveSaid <= 0 && near < 5) { caveSaid = 40; say(isleQuest.open ? '🏴‍☠️ Arrr! Du bist ein echter Pirat!' : '🏴‍☠️ Arrr! Bring 5 Goldmünzen, dann geht meine Truhe auf!', 4.5); }
+  }
+}
+function isleMesh() {
+  const o = [];
+  COINS.forEach(([x, y, z], i) => { if (!(isleQuest.c >> i & 1)) { const yy = y + 0.7 + Math.sin(time * 2 + i) * 0.1; obox(o, x, yy, z, time * 2.5, 0.26, 0.17, 0.05, [1.5, 1.2, 0.25]); obox(o, x, yy, z, time * 2.5, 0.17, 0.26, 0.05, [1.5, 1.2, 0.25]); } });
+  // große Eistüte auf dem Dach
+  const X = ICE.x + 1.5, Z = ICE.z + 1.5, Y = WL + 6;
+  for (let k = 0; k < 4; k++) obox(o, X, Y + 0.2 + k * 0.35, Z, 0, 0.14 + k * 0.12, 0.18, 0.14 + k * 0.12, k % 2 ? [0.85, 0.62, 0.32] : [0.78, 0.54, 0.26]);
+  for (const [dx, dy, dz, c] of [[-0.3, 1.75, 0, 0], [0.32, 1.75, 0.1, 4], [0, 2.3, 0, 3]]) { obox(o, X + dx, Y + dy, Z + dz, 0, 0.4, 0.3, 0.4, ICE_SORTS[c][1]); obox(o, X + dx, Y + dy, Z + dz, 0, 0.3, 0.4, 0.3, ICE_SORTS[c][1]); }
+  obox(o, X, Y + 2.8, Z, 0, 0.12, 0.12, 0.12, [0.9, 0.1, 0.15]);
+  ICE_SORTS.forEach((q, k) => obox(o, ICE.x + 0.5, WL + 3.1, ICE.z + 1.14 + k * 0.18, 0, 0.2, 0.08, 0.07, q[1]));
+  personMesh(ICEMAN, o);
+  return o;
+}
+function caveMesh() {
+  const o = [], C = CHEST, w = [0.45, 0.27, 0.12], g = [1.2, 0.9, 0.2], bk = [0.08, 0.08, 0.1];
+  // Truhe, vorne ist Westen
+  obox(o, C.x, C.y + 0.3, C.z, 0, 0.4, 0.3, 0.65, w); for (const d of [-0.5, 0, 0.5]) obox(o, C.x, C.y + 0.3, C.z + d, 0, 0.42, 0.31, 0.05, g);
+  if (isleQuest.open) obox(o, C.x, C.y + 0.62, C.z, 0, 0.34, 0.08, 0.58, [1.5, 1.2, 0.3]);
+  obox(o, C.x + chestLid * 0.45, C.y + 0.7 + chestLid * 0.25, C.z, 0, 0.42 - chestLid * 0.32, 0.1 + chestLid * 0.3, 0.67, w);
+  if (chestLid < 0.5) obox(o, C.x - 0.42, C.y + 0.55, C.z, 0, 0.04, 0.12, 0.1, g);
+  // Käpt'n mit Hut und Augenklappe, Papagei auf der Schulter
+  personMesh(PIRATE, o);
+  const P = PIRATE, m = [], h = 1.42 * P.tall;
+  obox(m, 0, h + 0.42, 0, 0, 0.36, 0.05, 0.26, bk); obox(m, 0, h + 0.54, 0, 0, 0.24, 0.12, 0.17, bk); obox(m, 0, h + 0.54, 0.18, 0, 0.07, 0.07, 0.01, [1, 1, 1]);
+  obox(m, 0.085, h + 0.2, 0.19, 0, 0.07, 0.06, 0.02, bk); obox(m, 0, h + 0.06, 0.19, 0, 0.13, 0.07, 0.03, [0.15, 0.1, 0.08]);
+  const b = Math.abs(Math.sin(time * 3)) * 0.04;
+  obox(m, -0.36, h + 0.16 + b, 0, 0, 0.08, 0.15, 0.08, [0.15, 0.75, 0.3]); obox(m, -0.36, h + 0.37 + b, 0.03, 0, 0.07, 0.07, 0.08, [0.95, 0.2, 0.15]); obox(m, -0.36, h + 0.36 + b, 0.14, 0, 0.025, 0.035, 0.04, [1, 0.8, 0.1]); obox(m, -0.36, h - 0.02 + b, -0.12, 0, 0.04, 0.1, 0.05, [0.2, 0.4, 0.95]);
+  for (const v of transformed(m, { x: P.x, y: P.y, z: P.z, yaw: P.yaw, pitch: 0 })) o.push(v);
+  // Piratenflagge an der Nordwand
+  const F = [186.5, C.y + 2.3, CAVE.z0 + 0.06];
+  obox(o, F[0], F[1], F[2], 0, 1.1, 0.75, 0.03, bk);
+  obox(o, F[0], F[1] + 0.15, F[2] + 0.04, 0, 0.3, 0.24, 0.02, [1, 1, 1]); obox(o, F[0], F[1] - 0.15, F[2] + 0.04, 0, 0.18, 0.1, 0.02, [1, 1, 1]);
+  for (const e of [-1, 1]) { obox(o, F[0] + e * 0.12, F[1] + 0.13, F[2] + 0.07, 0, 0.07, 0.07, 0.01, bk); for (let k = -4; k <= 4; k++) obox(o, F[0] + k * 0.13, F[1] - 0.45 + e * k * 0.045, F[2] + 0.04, 0, 0.07, 0.035, 0.02, [1, 1, 1]); }
+  return o;
+}
+// Eis in der Hand, wird beim Schlecken immer kleiner
+function iceMesh(eye) {
+  const o = [], m = [], k = 0.4 + 0.6 * ice.t / 25, w = Math.sin(time * 3) * 0.01;
+  for (let i = 0; i < 4; i++) obox(m, 0, i * 0.045, 0, 0, 0.012 + i * 0.012, 0.025, 0.012 + i * 0.012, i % 2 ? [0.85, 0.62, 0.32] : [0.78, 0.54, 0.26]);
+  obox(m, 0, 0.17 + 0.04 * k, 0, 0, 0.065 * k, 0.05 * k, 0.065 * k, ice.col); obox(m, 0, 0.17 + 0.04 * k, 0, 0, 0.05 * k, 0.065 * k, 0.05 * k, ice.col);
+  const fx = Math.sin(pl.yaw), fz = Math.cos(pl.yaw), cp = Math.cos(pl.pitch), sp = Math.sin(pl.pitch), f = 0.62, u = -0.3 + w, q = -0.12;
+  // Blickrichtung, rechts daneben und etwas unter der Mitte
+  const x = eye[0] + fx * (cp * f - sp * u) + fz * q, y = eye[1] + sp * f + cp * u, z = eye[2] + fz * (cp * f - sp * u) - fx * q;
+  for (const v of transformed(m, { x, y, z, yaw: pl.yaw, pitch: 0 })) o.push(v);
+  return o;
+}
+
 // ── Tiere im Meer ───────────────────────────────────────────────────
 // Jedes Tier schwimmt frei in seinem Gebiet und dreht vor Glastunnel, Insel und Kaimauer ab. r = halbe Länge, w = halbe Breite
 const SEA_KIND = {
@@ -4183,7 +4348,7 @@ function inputs() {
   if (riding) return { gas: k('KeyW') || k('ArrowUp') || isHeld('gas'), brake: k('KeyS') || k('ArrowDown') || isHeld('brake'), steer: clamp(-side, -1, 1) };
   return { fwd: clamp(fwd, -1, 1), side: clamp(side, -1, 1), jump: k('Space') || isHeld('jump') };
 }
-const doorShown = () => state === 'play' && (riding || hatchShown() || nearVehicle());
+const doorShown = () => state === 'play' && (riding || hatchShown() || iceShown() || chestShown() || nearVehicle());
 const roofShown = () => state === 'play' && !riding && Math.abs(pl.y - BASE.y) < 1.5 && Math.hypot(LIFT.x - pl.x, LIFT.stop - pl.z) < 3.6;
 
 // ── Ablauf ──────────────────────────────────────────────────────────
@@ -4229,6 +4394,7 @@ function update(dt) {
   for (const v of vehicles) if (v.auto) (v.type === 'plane' ? autoPlane : v.lpath ? sailAI : shipAI)(v, dt);
   lakeLife(dt);
   seaUpdate(dt);
+  isleUpdate(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
   if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 20) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
@@ -4337,6 +4503,12 @@ function render() {
     // unter Wasser rechnet der Shader alles dunkler, die Tiere sollen trotzdem gut zu sehen sein
     gl.uniform3f(U.uSun, ...S.sun.map(v => Math.max(v, 0.55) * 1.7)); drawArray(seaMesh(eye), IDENT); gl.uniform3f(U.uSun, ...S.sun);
   }
+  if (Math.hypot(eye[0] - SEAISLE.x, eye[2] - SEAISLE.z) < far + 20) {
+    if (!SLIDE2_MESH) buildSlide2Mesh();
+    drawArray(SLIDE2_MESH, IDENT); drawArray(isleMesh(), IDENT);
+    if (Math.hypot(eye[0] - CHEST.x, eye[2] - CHEST.z) < 22) { gl.uniform3f(U.uSun, 2.4, 2.2, 1.9); gl.uniform2f(U.uHLc, 0.9, 0.001); drawArray(caveMesh(), IDENT); gl.uniform3f(U.uSun, ...S.sun); headlight(eye); }
+  }
+  if (ice && !riding) drawArray(iceMesh(eye), IDENT);
   if (chase) drawArray(chaseMesh(), IDENT);
   const pm = peopleMesh(eye); if (pm.length) drawArray(pm, IDENT);
   if (Math.hypot(eye[0] - ball.x, eye[2] - ball.z) < far) drawArray(BALL_MESH, mul(mul(translate(ball.x, ball.y + 0.25, ball.z), rotY(Math.atan2(ball.vx, ball.vz))), rotX(ball.spin)));
@@ -4454,7 +4626,7 @@ function drawHUD() {
     hx.save(); hx.translate(d.x + d.w / 2, d.y + d.h / 2); hx.scale(pulse, pulse);
     rr(-d.w / 2, -d.h / 2, d.w, d.h, 14); hx.fillStyle = riding ? 'rgba(0,0,0,0.5)' : 'rgba(31,79,209,0.88)'; hx.fill();
     hx.strokeStyle = 'rgba(255,255,255,0.7)'; hx.lineWidth = 2; hx.stroke();
-    txt(riding ? '🚪 Aussteigen' : !v ? (heist ? '🪜 Zurück nach oben' : '🍌 Mission starten') : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : `${vicon(v)} Einsteigen`, 0, 0, 17);
+    txt(riding ? '🚪 Aussteigen' : iceShown() ? '🍦 Eis holen' : chestShown() ? '🏴‍☠️ Truhe öffnen' : !v ? (heist ? '🪜 Zurück nach oben' : '🍌 Mission starten') : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : `${vicon(v)} Einsteigen`, 0, 0, 17);
     hx.restore();
     if (!touchUI) txt('Taste E', d.x + d.w / 2, d.y + d.h + 12, 12, '#fff', 'center', 700);
   }
