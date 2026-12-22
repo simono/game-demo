@@ -383,6 +383,8 @@ function generate() {
     tree(x, h, z, 4 + fl(hash2(x, z, 5) * 3));
   }
   buildAutobahn(plazaH);
+  // auf der Leuchtturminsel bleiben Bahnsteig und Treppe dünn, darunter ist Platz; die Pfeiler setzt buildSeaIsle
+  for (let z = 49; z <= 70; z++) for (let x = 162; x <= 194; x++) clearTop[z * SX + x] = TRACK.y - 2;
   buildTrack(plazaH);
   buildBase();
   buildVault();
@@ -424,6 +426,7 @@ const SWITCHES = {
   W4: { straight: 'UR', turn: 'UC', div: false, label: 'U-Bahn Mitte' },
   W5: { straight: 'UR2', turn: 'UF', div: false, label: 'Flughafen & Park' },
   W6: { straight: 'BB1', turn: 'BM', div: true, label: 'Schneeberg' },
+  W7: { straight: 'M3b', turn: 'MI', div: true, label: 'Leuchtturminsel' },
 };
 (function trackNet() {
   const L = (ax, az, bx, bz) => out => { const n = Math.round(Math.hypot(bx - ax, bz - az) / TSTEP), yaw = Math.atan2(bx - ax, bz - az); for (let i = 0; i < n; i++) out.push({ x: ax + (bx - ax) * i / n, z: az + (bz - az) * i / n, yaw }); };
@@ -432,7 +435,9 @@ const SWITCHES = {
   const seg = (name, parts, next, y = TRACK.y) => { const pts = []; parts.forEach(f => f(pts)); SEGS[name] = { name, pts, next, y }; };
   seg('M1', [L(16.5, 6.5, 30, 6.5)], 'M2');
   seg('M2', [L(30, 6.5, 84, 6.5)], 'W1');
-  seg('M3', [L(84, 6.5, 111.5, 6.5), A(111.5, 16.5, -90, 0), L(121.5, 16.5, 121.5, 79.5)], 'W2');
+  seg('M3', [L(84, 6.5, 111.5, 6.5), A(111.5, 16.5, -90, 0), L(121.5, 16.5, 121.5, 28.5)], 'W7');
+  seg('M3b', [L(121.5, 28.5, 121.5, 77.5)], 'M3c');
+  seg('M3c', [L(121.5, 77.5, 121.5, 79.5)], 'W2');
   seg('M4', [A(111.5, 79.5, 0, 90), L(111.5, 89.5, 84, 89.5)], 'M5');
   seg('M5', [L(84, 89.5, 30, 89.5)], 'W3');
   seg('M6', [L(30, 89.5, 16.5, 89.5), A(16.5, 79.5, 90, 180)], 'M7');
@@ -456,12 +461,15 @@ const SWITCHES = {
     // Bogen nach Süden unter die Talstation der Seilbahn am Schneeberg
     A(130, 150, -90, -180), L(120, 150, 120, 158), A(110, 158, 0, 90), L(110, 168, 86, 168), A(86, 158, 90, 180), L(76, 158, 76, 150), A(66, 150, 0, -90), L(66, 140, 22, 140), A(22, 130, 90, 180), L(12, 130, 12, 94), A(22, 94, 180, 270), A(22, 74, 90, 0)], 'UW2', UY);
   seg('UC', [A(52, 52, -90, 0), L(62, 52, 62, 74), A(52, 74, 0, 90)], 'UW', UY);
+  // Meeresbrücke zur Leuchtturminsel: zwischen den Kränen durch, um den Leuchtturm herum und zurück
+  seg('MI', [A(131.5, 28.5, 180, 90), L(131.5, 38.5, 190.5, 38.5), A(190.5, 48.5, -90, 0), L(200.5, 48.5, 200.5, 57.5), A(190.5, 57.5, 0, 90), L(190.5, 67.5, 131.5, 67.5), A(131.5, 77.5, -90, -180)], 'M3c');
 })();
 const nearestIdx = (seg, x, z) => { let b = 0, bd = 1e9; SEGS[seg].pts.forEach((p, i) => { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; b = i; } }); return b; };
 // Neue Bahnhöfe: wo der Zug hält, wohin Bahnsteig und Treppe zeigen, wie lang der Bahnsteig ist (vor/hinter dem Halt)
 const NEW_STATIONS = [
   { seg: 'M7', at: [6.5, 36], name: 'Westbahnhof', toward: [30, 36], from: 6, to: -30, stairAt: -6 },
-  { seg: 'M3', at: [121.5, 60], name: 'Seebahnhof', toward: [100, 60], from: 6, to: -30, stairAt: -27 },
+  { seg: 'MI', at: [168, 67.5], name: 'Leuchtturm', toward: [168, 50], from: 5, to: -20, stairAt: -14 },
+  { seg: 'M3b', at: [121.5, 60], name: 'Seebahnhof', toward: [100, 60], from: 6, to: -30, stairAt: -27 },
   { seg: 'UR', at: [73, 42], name: 'Polizei', toward: [73, 20], from: 5, to: -21, stairAt: 1 },
   { seg: 'UR2', at: [84, 74], name: 'Am See', toward: [60, 74], from: 5, to: -21, stairAt: -18, along: true },
   { seg: 'UR2', at: [53, 84], name: 'Wiese', toward: [60, 100], from: 0.5, to: -21, stairAt: -4, along: true },
@@ -496,6 +504,8 @@ function buildTrack(plazaH) {
   for (let i = 0; i < allPts.length; i += 32) {
     const x = fl(allPts[i].x), z = fl(allPts[i].z);
     if (streetsAt(x, z, 1) || inRect(x, z, RUNWAY, 2) || inRect(x, z, RUNWAY2, 2) || inRect(x, z, PLAZA, 1) || MROADS.some(r => inRect(x, z, r, 1))) continue;
+    // nicht auf die Hafenstraße und nicht in die Fahrrinne vom Containerschiff
+    if (inRect(x, z, { x0: 126, x1: 132, z0: HARBOR.z0, z1: HARBOR.z1 }) || x > 145 && x < 159 && z < HARBOR.z1) continue;
     // Auf der Autobahn nur auf dem Mittelstreifen
     if (clearTop[z * SX + x] >= 0 && !abMid.has(z * SX + x)) continue;
     for (let y = Y - 2; y >= 0; y--) { const id = get(x, y, z); if (id && id !== WATER && id !== LEAVES) break; setRaw(x, y, z, BRICK); }
@@ -939,7 +949,7 @@ function buildServices() {
 // Rund um die Welt unter der äußeren Bahnstrecke: zwei Spuren je Richtung, in der Mitte eine Leitplanke,
 // auf der die Brückenpfeiler stehen. Durch Berge im Tunnel, über Täler auf einem Damm.
 const clearTop = new Int16Array(SX * SZ).fill(-1), abMid = new Set();
-const autobahnLoop = () => ['M1', 'M2', 'M3', 'BA', 'BB1', 'BB2', 'M7'].flatMap(k => SEGS[k].pts);
+const autobahnLoop = () => ['M1', 'M2', 'M3', 'M3b', 'M3c', 'BA', 'BB1', 'BB2', 'M7'].flatMap(k => SEGS[k].pts);
 function buildAutobahn(plazaH) {
   const L = autobahnLoop(), n = L.length;
   const ter = L.map(p => heights[fl(p.z) * SX + fl(p.x)]);
@@ -1165,7 +1175,9 @@ function buildSeaIsle() {
     if (z !== P.z + 1 && (x - P.x0) % 4 === 0) for (let y = WL - 1; y > 0 && get(x, y, z) === WATER; y--) setRaw(x, y, z, LOG);
   }
   for (const z of [P.z, P.z + 2]) { setRaw(P.x0, WL + 1, z, LOG); setRaw(P.x0, WL + 2, z, LAMP); }
-  for (const [x, z, t] of [[180, 54, 5], [184, 52, 4], [181, 63, 4], [192, 63, 5]]) palm(x, heights[z * SX + x], z, t);
+  for (const [x, z, t] of [[176, 56, 5], [186, 51, 4], [181, 64, 4], [193, 63, 5]]) palm(x, heights[z * SX + x], z, t);
+  // Pfeiler unter Gleis und Bahnsteig
+  for (const [x, z] of [[165, 67], [175, 67], [183, 67], [191, 67], [165, 62], [175, 62], [183, 62]]) for (let y = TRACK.y - 2; y > 0 && !hard(get(x, y, z)); y--) setRaw(x, y, z, BRICK);
   // Rotes Kreuz im Sand: darunter liegt der Schatz
   const { x, z } = S.chest;
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
