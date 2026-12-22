@@ -427,6 +427,7 @@ const SWITCHES = {
   W5: { straight: 'UR2', turn: 'UF', div: false, label: 'Flughafen & Park' },
   W6: { straight: 'BB1', turn: 'BM', div: true, label: 'Schneeberg' },
   W7: { straight: 'M3b', turn: 'MI', div: true, label: 'Leuchtturminsel' },
+  W8: { straight: 'UF2', turn: 'UI', div: true, label: 'Leuchtturm (Meerestunnel)' },
 };
 (function trackNet() {
   const L = (ax, az, bx, bz) => out => { const n = Math.round(Math.hypot(bx - ax, bz - az) / TSTEP), yaw = Math.atan2(bx - ax, bz - az); for (let i = 0; i < n; i++) out.push({ x: ax + (bx - ax) * i / n, z: az + (bz - az) * i / n, yaw }); };
@@ -456,11 +457,16 @@ const SWITCHES = {
   seg('UW', [L(52, 84, 42, 84), A(42, 74, 90, 180)], 'UW2', UY);
   seg('UW2', [L(32, 74, 32, 52), A(42, 52, 180, 270), L(42, 42, 52, 42)], 'W4', UY);
   // Linie zum Freizeitpark und Flughafen: zweigt an W5 nach Osten ab, unter Park und Flughafen durch, und von Westen zurück in den Ring
-  seg('UF', [A(94, 52, 180, 90), L(94, 62, 104, 62), A(104, 72, -90, 0), L(114, 72, 114, 100), A(124, 100, 180, 90), L(124, 110, 140, 110), A(140, 120, -90, 0), L(150, 120, 150, 130),
+  seg('UF', [A(94, 52, 180, 90), L(94, 62, 104, 62), A(104, 72, -90, 0)], 'W8', UY);
+  seg('UF2', [L(114, 72, 114, 100)], 'UF3', UY);
+  seg('UF3', [A(124, 100, 180, 90), L(124, 110, 140, 110), A(140, 120, -90, 0), L(150, 120, 150, 130),
     A(140, 130, 0, 90), L(140, 140, 130, 140),
     // Bogen nach Süden unter die Talstation der Seilbahn am Schneeberg
     A(130, 150, -90, -180), L(120, 150, 120, 158), A(110, 158, 0, 90), L(110, 168, 86, 168), A(86, 158, 90, 180), L(76, 158, 76, 150), A(66, 150, 0, -90), L(66, 140, 22, 140), A(22, 130, 90, 180), L(12, 130, 12, 94), A(22, 94, 180, 270), A(22, 74, 90, 0)], 'UW2', UY);
   seg('UC', [A(52, 52, -90, 0), L(62, 52, 62, 74), A(52, 74, 0, 90)], 'UW', UY);
+  // Meerestunnel zur Leuchtturminsel: unter dem Hafenbecken durch, einmal um die Insel und südlich davon zurück
+  seg('UI', [A(124, 72, 180, 90), L(124, 82, 154, 82), A(154, 72, 90, 0), L(164, 72, 164, 50), A(174, 50, 180, 270), L(174, 40, 189, 40), A(189, 50, -90, 0), L(199, 50, 199, 80),
+    A(189, 80, 0, 90), L(189, 90, 124, 90), A(124, 100, -90, -180)], 'UF3', UY);
   // Meeresbrücke zur Leuchtturminsel: zwischen den Kränen durch, um den Leuchtturm herum und zurück
   seg('MI', [A(131.5, 28.5, 180, 90), L(131.5, 38.5, 190.5, 38.5), A(190.5, 48.5, -90, 0), L(200.5, 48.5, 200.5, 57.5), A(190.5, 57.5, 0, 90), L(190.5, 67.5, 131.5, 67.5), A(131.5, 77.5, -90, -180)], 'M3c');
 })();
@@ -469,14 +475,15 @@ const nearestIdx = (seg, x, z) => { let b = 0, bd = 1e9; SEGS[seg].pts.forEach((
 const NEW_STATIONS = [
   { seg: 'M7', at: [6.5, 36], name: 'Westbahnhof', toward: [30, 36], from: 6, to: -30, stairAt: -6 },
   { seg: 'MI', at: [168, 67.5], name: 'Leuchtturm', toward: [168, 50], from: 5, to: -20, stairAt: -14 },
+  { seg: 'UI', at: [199, 74], name: 'Leuchtturm', toward: [180, 74], from: 5, to: -21, stairAt: -5 },
   { seg: 'M3b', at: [121.5, 60], name: 'Seebahnhof', toward: [100, 60], from: 6, to: -30, stairAt: -27 },
   { seg: 'UR', at: [73, 42], name: 'Polizei', toward: [73, 20], from: 5, to: -21, stairAt: 1 },
   { seg: 'UR2', at: [84, 74], name: 'Am See', toward: [60, 74], from: 5, to: -21, stairAt: -18, along: true },
   { seg: 'UR2', at: [53, 84], name: 'Wiese', toward: [60, 100], from: 0.5, to: -21, stairAt: -4, along: true },
-  { seg: 'UF', at: [134, 110], name: 'Freizeitpark', toward: [134, 100], from: 5, to: -21, stairAt: -3, along: true },
-  { seg: 'UF', at: [96, 168], name: 'Schneeberg', toward: [96, 158], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'UF3', at: [134, 110], name: 'Freizeitpark', toward: [134, 100], from: 5, to: -21, stairAt: -3, along: true },
+  { seg: 'UF3', at: [96, 168], name: 'Schneeberg', toward: [96, 158], from: 5, to: -21, stairAt: -6, along: true },
   { seg: 'BM', at: [127.5, 170], name: 'Schneeberg', toward: [135, 170], from: 6, to: -14, stairAt: -4 },
-  { seg: 'UF', at: [50, 140], name: 'Terminal', toward: [50, 120], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'UF3', at: [50, 140], name: 'Terminal', toward: [50, 120], from: 5, to: -21, stairAt: -6, along: true },
   { seg: 'C1', at: [94, 70], name: 'Insel', toward: [100, 70], from: 6, to: -12, stairAt: -4, along: true },
   { seg: 'UC', at: [62, 74], name: 'Mitte', toward: [40, 64], from: 5, to: -21, stairAt: -4 },
 ];
@@ -614,11 +621,13 @@ function buildUBahn() {
   // erst alle Wände, dann alle Tunnel: wo Strecken sich treffen, darf keine Wand im Weg stehen
   const segs = Object.values(SEGS).filter(g => g.y === UY), Y = UY;
   const cells = (o, f) => { for (const g of segs) for (const p of g.pts) { const px = Math.cos(p.yaw), pz = -Math.sin(p.yaw); f(fl(p.x + px * o), fl(p.z + pz * o)); } };
-  for (const o of [-3.5, -3, 3, 3.5]) cells(o, (x, z) => { for (let y = Y - 1; y <= Y + 5; y++) if (!hard(get(x, y, z))) setRaw(x, y, z, STONE); });
+  // im Meer sind Wände und Decke aus Glas, dann sieht man aus dem Zug ins Wasser
+  const wallId = (x, y, z) => x > 140 && get(x, y, z) === WATER ? GLASS : STONE;
+  for (const o of [-3.5, -3, 3, 3.5]) cells(o, (x, z) => { for (let y = Y - 1; y <= Y + 5; y++) if (!hard(get(x, y, z))) setRaw(x, y, z, wallId(x, y, z)); });
   for (let o = -2.5; o <= 2.5; o += 0.5) cells(o, (x, z) => {
     setRaw(x, Y - 1, z, Math.abs(o) <= 1.5 ? GRAVEL : STONE);
     for (let y = Y; y <= Y + 4; y++) setRaw(x, y, z, AIR);
-    if (!hard(get(x, Y + 5, z))) setRaw(x, Y + 5, z, STONE);
+    if (!hard(get(x, Y + 5, z))) setRaw(x, Y + 5, z, wallId(x, Y + 5, z));
   });
   for (const g of segs) for (let i = 20; i < g.pts.length; i += 40) setRaw(fl(g.pts[i].x), Y + 5, fl(g.pts[i].z), LAMP);
 }
@@ -633,6 +642,8 @@ function buildStationAt(st, fillDown) {
     for (let y = Y; y <= Y + 4; y++) setRaw(x, y, z, AIR);
     if (under && !hard(get(x, Y + 5, z))) setRaw(x, Y + 5, z, STONE);
   });
+  // Im Meer: Wand an beiden Enden des Bahnsteigs, sonst läuft Wasser hinein
+  if (under) for (const k of [d.from + 0.75, d.from + 1.25, d.to - 0.75, d.to - 1.25]) { const p = pt(k), px = Math.cos(p.yaw) * side, pz = -Math.sin(p.yaw) * side; for (let o = 3.5; o <= 6.5; o += 0.5) { const x = fl(p.x + px * o), z = fl(p.z + pz * o); for (let y = Y - 1; y <= Y + 5; y++) if (get(x, y, z) === WATER) setRaw(x, y, z, STONE); } }
   // Lampen: unten an der Decke, oben auf Pfosten
   each([4], (x, z, o, k) => {
     if (Math.abs(k % 6) > 0.01) return;
