@@ -151,7 +151,7 @@ function vnoise(x, z, s) {
 }
 const fbm = (x, z) => vnoise(x / 34, z / 34, 1) * 0.6 + vnoise(x / 15, z / 15, 2) * 0.28 + vnoise(x / 7, z / 7, 3) * 0.12;
 const LAKE = { x: 98, z: 42 }, RUNWAY = { x0: 14, x1: 114, z0: 104, z1: 114, y: 17 }, ROAD = { x0: 61, x1: 67, z0: 11, z1: 104 };
-const SEAISLE = { x: 186, z: 60, rx: 12, rz: 11, tower: { x: 190, z: 56, y: 16 }, chest: { x: 178, z: 66 }, pier: { x0: 169, z: 59 } };
+const SEAISLE = { x: 185, z: 63, rx: 14.5, rz: 16.5, tower: { x: 190, z: 56, y: 16 }, chest: { x: 176, z: 74 }, pier: { x0: 165, z: 59 } };
 const PLAZA = { x0: 50, x1: 78, z0: 12, z1: 32 };
 // Großer Flughafen im Süden: Vorfeld, Terminal mit Tower, großer Hangar, zweite Startbahn
 // Frachthafen im Osten: Kai mit Straße, Containerlager und Kränen, Hafenbecken offen zum Meer
@@ -261,8 +261,8 @@ function inRect(x, z, r, pad = 0) { return x >= r.x0 - pad && x <= r.x1 + pad &&
 function rectDist(x, z, r) { return Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)); }
 function seaIsleH(x, z) {
   const S = SEAISLE, T = S.tower, e = Math.hypot((x + 0.5 - S.x) / S.rx, (z + 0.5 - S.z) / S.rz) + (vnoise(x / 5, z / 5, 21) - 0.5) * 0.22, t = Math.max(Math.abs(x - T.x), Math.abs(z - T.z));
-  if (e >= 1) return Math.round(clamp(WL - 1 - (e - 1) * 16, 4, WL - 1));
-  return t <= 3 ? T.y : t <= 4 ? T.y - 1 : e < 0.76 ? WL + 2 : WL + 1;
+  if (e >= 1) return Math.round(clamp(WL - 1 - (e - 1) * 30, 4, WL - 1));
+  return t <= 3 ? T.y : t <= 4 ? T.y - 1 : e < 0.82 ? WL + 2 : WL + 1;
 }
 function generate() {
   world.fill(0);
@@ -1189,7 +1189,16 @@ function buildSeaIsle() {
     if (z !== P.z + 1 && (x - P.x0) % 4 === 0) for (let y = WL - 1; y > 0 && get(x, y, z) === WATER; y--) setRaw(x, y, z, LOG);
   }
   for (const z of [P.z, P.z + 2]) { setRaw(P.x0, WL + 1, z, LOG); setRaw(P.x0, WL + 2, z, LAMP); }
-  for (const [x, z, t] of [[176, 56, 5], [186, 51, 4], [181, 64, 4], [193, 63, 5]]) palm(x, heights[z * SX + x], z, t);
+  for (const [x, z, t] of [[176, 56, 5], [186, 51, 4], [181, 64, 4], [193, 63, 5], [174, 65, 4], [181, 76, 5], [195, 71, 4], [177, 50, 4], [191, 77, 4]]) palm(x, heights[z * SX + x], z, t);
+  // Zeltplatz auf der Südwiese: zwei Zelte und ein Lagerfeuer mit Baumstämmen zum Sitzen
+  for (const [tx, col] of [[184, RED], [191, GOLD]]) for (let z = 72; z <= 75; z++) for (let d = -2; d <= 2; d++) {
+    for (let y = 4; y < G; y++) if (!BL[get(tx + d, y, z)].solid) setRaw(tx + d, y, z, DIRT);
+    if (get(tx + d, G - 1, z) !== GRASS) setRaw(tx + d, G - 1, z, GRASS);
+    setRaw(tx + d, G + 2 - Math.abs(d), z, (z & 1) ? WHITE : col);
+    if (z === 72 && Math.abs(d) < 2) for (let y = G; y < G + 2 - Math.abs(d); y++) setRaw(tx + d, y, z, col);
+  }
+  setRaw(178, G - 1, 70, STONE); setRaw(178, G, 70, LAMP);
+  for (const [x, z] of [[176, 70], [180, 70], [178, 72]]) setRaw(x, G, z, LOG);
   // Pfeiler unter Gleis und Bahnsteig
   for (const [x, z] of [[165, 67], [175, 67], [183, 67], [191, 67], [165, 62], [175, 62], [183, 62]]) for (let y = TRACK.y - 2; y > 0 && !hard(get(x, y, z)); y--) setRaw(x, y, z, BRICK);
   // Rotes Kreuz im Sand: darunter liegt der Schatz
@@ -3041,7 +3050,7 @@ function initPeople() {
   let seed = 1;
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, pick = a => a[fl(rnd() * a.length)];
   const look = () => ({ shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), tall: 0.9 + rnd() * 0.2 });
-  for (const [region, n, y, R] of [['city', 26, CITY.y, CITY], ['plaza', 10, SPAWN.y, PLAZA], ['bahn', 14, TRACK.y, HBF], ['park', 16, PARK.y, PARK], ['deck', 8, POOL.y, POOL], ['swim', 9, POOL.y - 1.3, BASIN_P], ['seaisle', 3, WL + 2, { x0: 174, x1: 198, z0: 49, z1: 71 }]]) {
+  for (const [region, n, y, R] of [['city', 26, CITY.y, CITY], ['plaza', 10, SPAWN.y, PLAZA], ['bahn', 14, TRACK.y, HBF], ['park', 16, PARK.y, PARK], ['deck', 8, POOL.y, POOL], ['swim', 9, POOL.y - 1.3, BASIN_P], ['seaisle', 6, WL + 2, { x0: 170, x1: 200, z0: 46, z1: 80 }]]) {
     const cells = [];
     const probe = { region, y };
     for (let z = R.z0; z <= R.z1; z++) for (let x = R.x0; x <= R.x1; x++) if (walkable(probe, x, z)) cells.push([x, z]);
@@ -3748,9 +3757,9 @@ const SEA_KIND = {
   fish: { r: 0.5, w: 0.8, sp: 2.2, y: [4.8, 10.8] }, shark: { r: 1.6, w: 0.5, sp: 2.6, y: [5, 10.4] }, fin: { r: 1.6, w: 0.5, sp: 2, y: [10.75, 10.8] },
   whale: { r: 4.5, w: 1.6, sp: 1.7, y: [6, 9.6] }, turtle: { r: 0.6, w: 0.6, sp: 0.8, y: [4.8, 10.5] }, jelly: { r: 0.4, w: 0.4, sp: 0.25, y: [5, 10] },
 };
-const SEA_BOX = { nord: [165, 42, 196, 47], west: [167, 46, 174, 80], sued: [168, 74, 194, 79], aussenN: [162, 8, 204, 35], aussenS: [162, 95, 204, 118], hafen: [144, 26, 158, 78], wal: [166, 99, 202, 124] };
+const SEA_BOX = { nord: [166, 28, 198, 35], west: [155, 60, 160, 78], sued: [168, 80, 194, 86], aussenN: [162, 8, 204, 35], aussenS: [162, 95, 204, 118], hafen: [144, 26, 158, 78], wal: [166, 99, 202, 124] };
 const seaWet = (x, y, z) => get(fl(x), fl(y), fl(z)) === WATER;
-const SEA = [], DOLPHINS = [0, 0.9, 1.7].map(o => ({ o, up: false })), DOLPHIN_PATH = { x: 163, z: 52, rx: 4, rz: 8 };
+const SEA = [], DOLPHINS = [0, 0.9, 1.7].map(o => ({ o, up: false })), DOLPHIN_PATH = { x: 161, z: 50, rx: 4, rz: 7 };
 let sharkSaid = 0, seaRnd = 7;
 // Wie viele Prüfpunkte vom Tier stecken nicht im Wasser?
 function seaBlocked(s, x, y, z, yaw) {
@@ -3775,7 +3784,7 @@ const seaFree = (s, x, y, z, yaw) => !seaBlocked(s, x, y, z, yaw);
   const school = (box, col, tail, n) => add('fish', box, { col, tail, mates: Array.from({ length: n }, () => [(rnd() - 0.5) * 3, (rnd() - 0.5) * 1.6, (rnd() - 0.5) * 3.4, 0.8 + rnd() * 0.5]) });
   school('nord', [1, 0.5, 0.1], [1, 1, 1], 9); school('west', [1, 0.85, 0.15], [0.2, 0.35, 0.9], 9); school('sued', [0.25, 0.6, 1], [1, 0.9, 0.2], 9);
   school('aussenN', [0.95, 0.3, 0.45], [1, 0.8, 0.8], 10); school('aussenS', [1, 0.55, 0.15], [1, 1, 1], 10); school('hafen', [0.75, 0.82, 0.9], [0.5, 0.6, 0.7], 10); school('aussenS', [0.35, 0.9, 0.5], [1, 0.95, 0.3], 9);
-  add('shark', 'sued'); add('shark', 'nord'); add('shark', 'aussenS'); add('shark', 'aussenN'); add('fin', 'west'); add('fin', 'aussenN');
+  add('shark', 'sued'); add('shark', 'nord'); add('shark', 'aussenS'); add('shark', 'aussenN'); add('fin', 'sued'); add('fin', 'aussenN');
   add('whale', 'wal');
   add('turtle', 'nord'); add('turtle', 'sued'); add('turtle', 'hafen');
   for (const b of ['nord', 'west', 'sued', 'sued', 'aussenS', 'aussenN']) add('jelly', b, { col: [[1, 0.55, 0.85], [0.7, 0.6, 1], [0.5, 0.9, 1]][SEA.length % 3] });
@@ -4222,7 +4231,7 @@ function update(dt) {
   seaUpdate(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
-  if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 18) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
+  if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 20) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
   heistUpdate(dt);
   chaseUpdate(dt);
   missionUpdate(dt);
