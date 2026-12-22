@@ -126,7 +126,8 @@ const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height 
 })();
 
 // ── Die Welt ────────────────────────────────────────────────────────
-const SX = 160, SY = 64, SZ = 224, WL = 12, CH = 16;
+// Bis x = MX geht die große Insel, dahinter liegt offenes Meer mit der Leuchtturminsel
+const MX = 160, SX = 208, SY = 64, SZ = 224, WL = 12, CH = 16;
 const world = new Uint8Array(SX * SY * SZ);
 const idx = (x, y, z) => (y * SZ + z) * SX + x;
 function get(x, y, z) {
@@ -147,6 +148,7 @@ function vnoise(x, z, s) {
 }
 const fbm = (x, z) => vnoise(x / 34, z / 34, 1) * 0.6 + vnoise(x / 15, z / 15, 2) * 0.28 + vnoise(x / 7, z / 7, 3) * 0.12;
 const LAKE = { x: 98, z: 42 }, RUNWAY = { x0: 14, x1: 114, z0: 104, z1: 114, y: 17 }, ROAD = { x0: 61, x1: 67, z0: 11, z1: 104 };
+const SEAISLE = { x: 186, z: 60, rx: 12, rz: 11, tower: { x: 190, z: 56, y: 16 }, chest: { x: 178, z: 66 }, pier: { x0: 169, z: 59 } };
 const PLAZA = { x0: 50, x1: 78, z0: 12, z1: 32 };
 // Großer Flughafen im Süden: Vorfeld, Terminal mit Tower, großer Hangar, zweite Startbahn
 // Frachthafen im Osten: Kai mit Straße, Containerlager und Kränen, Hafenbecken offen zum Meer
@@ -254,6 +256,11 @@ let SPAWN = { x: 64.5, z: 28.5, y: 20 };
 const heights = new Int16Array(SX * SZ);
 function inRect(x, z, r, pad = 0) { return x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad; }
 function rectDist(x, z, r) { return Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)); }
+function seaIsleH(x, z) {
+  const S = SEAISLE, T = S.tower, e = Math.hypot((x + 0.5 - S.x) / S.rx, (z + 0.5 - S.z) / S.rz) + (vnoise(x / 5, z / 5, 21) - 0.5) * 0.22, t = Math.max(Math.abs(x - T.x), Math.abs(z - T.z));
+  if (e >= 1) return Math.round(clamp(WL - 1 - (e - 1) * 16, 4, WL - 1));
+  return t <= 3 ? T.y : t <= 4 ? T.y - 1 : e < 0.76 ? WL + 2 : WL + 1;
+}
 function generate() {
   world.fill(0);
   // Höhen
@@ -313,6 +320,7 @@ function generate() {
     if (dv < 5) h = Math.round(VALPAD.y + (h - VALPAD.y) * (dv / 5));
     const ds = rectDist(x, z, SUMMIT);
     if (ds < 3) h = Math.round(PEAK.y + (h - PEAK.y) * (ds / 3));
+    if (x >= MX) h = seaIsleH(x, z);
     heights[k] = h;
   }
   carvePiste();
@@ -366,7 +374,7 @@ function generate() {
   buildHangar(18, RUNWAY.y, 94);
   // Bäume, nicht so nah an der Autobahn, dass sie beim Bau durchgeschnitten werden
   for (const p of autobahnLoop()) for (let o = -8; o <= 8; o++) { const x = fl(p.x - Math.cos(p.yaw) * o), z = fl(p.z + Math.sin(p.yaw) * o); if (x >= 0 && z >= 0 && x < SX && z < SZ) noTree[z * SX + x] = 1; }
-  for (let z = 2; z < SZ - 2; z++) for (let x = 2; x < SX - 2; x++) {
+  for (let z = 2; z < SZ - 2; z++) for (let x = 2; x < MX - 2; x++) {
     const h = heights[z * SX + x];
     const flat = Math.max(...[[2, 0], [-2, 0], [0, 2], [0, -2]].map(([dx, dz]) => Math.abs(heights[(z + dz) * SX + x + dx] - h))) <= 1;
     if (z > AIRPORT.z1) { if (rectDist(x, z, STADIUM) < 3 || rectDist(x, z, POOL) < 3) continue; if (flat && !noTree[z * SX + x] && h < 38 && hash2(x, z, 78) < 0.035 && (get(x, h - 1, z) === GRASS || get(x, h - 1, z) === SNOW)) fir(x, h, z, 4 + fl(hash2(x, z, 6) * 4)); continue; }
@@ -382,6 +390,7 @@ function generate() {
   buildPool();
   buildServices();
   buildWreck();
+  buildSeaIsle();
   SPAWN = { x: 64.5, z: 30.5, y: plazaH };
 }
 function buildWreck() {
@@ -983,6 +992,7 @@ function buildAutobahn(plazaH) {
   for (const r of STREETS) for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) clearTop[z * SX + x] = Math.max(clearTop[z * SX + x], CITY.y + 3);
 }
 // Am See: Insel mit Leuchtturm, Bootssteg, Sonnenschirme und Kiosk am Strand
+// Leuchtturminsel draußen im Meer vor dem Hafen, zwischen den beiden Fahrrinnen vom Containerschiff
 const ISLAND = { x: 102, z: 62 };
 // Palmeninsel im See um den Leuchtturm; die Abkürzung Ost fährt drüber und hält am Bahnhof Insel
 const ISLE = { x: 100, z: 71, rx: 9, rz: 8 };
@@ -1113,6 +1123,58 @@ function buildFlume() {
   for (let x = 88; x <= 90; x++) for (let z = 89; z <= 91; z++) { setRaw(x, F - 1, z, SAND); for (let y = F; y < F + 3; y++) setRaw(x, y, z, AIR); }
 }
 const CRANES_Z = [46, 60, 74];
+function palm(x, y, z, t) {
+  for (let k = 0; k < t; k++) setRaw(x + (k > 2 ? 1 : 0), y + k, z, LOG);
+  const tx = x + (t > 3 ? 1 : 0), ty = y + t - 1;
+  setRaw(tx, ty + 1, z, LEAVES);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { setRaw(tx + dx, ty + 1, z + dz, LEAVES); setRaw(tx + dx * 2, ty, z + dz * 2, LEAVES); }
+}
+function buildSeaIsle() {
+  const S = SEAISLE, { x: cx, z: cz, y: Y } = S.tower;
+  // Leuchtturm: rot-weiß gestreift, innen eine Wendeltreppe um die Säule, oben ein Balkon rund um das Licht
+  for (let y = Y; y < Y + 11; y++) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+    const wall = Math.abs(dx) === 2 || Math.abs(dz) === 2, win = (y - Y) % 4 === 2 && (dx === 0 || dz === 0);
+    setRaw(cx + dx, y, cz + dz, wall ? (win ? GLASS : fl((y - Y) / 2) % 2 ? RED : WHITE) : dx || dz ? AIR : (y - Y) % 4 === 3 ? LAMP : WHITE);
+  }
+  for (let y = Y; y < Y + 2; y++) setRaw(cx, y, cz + 2, AIR);
+  for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+    const hole = [[0, 1], [1, 1], [1, 0], [1, -1]].some(q => q[0] === dx && q[1] === dz), rail = Math.abs(dx) === 3 || Math.abs(dz) === 3;
+    setRaw(cx + dx, Y + 11, cz + dz, hole ? AIR : PLANKS);
+    if (rail) { setRaw(cx + dx, Y + 12, cz + dz, GLASS); setRaw(cx + dx, Y + 13, cz + dz, GLASS); }
+    if (Math.abs(dx) < 2 && Math.abs(dz) < 2) setRaw(cx + dx, Y + 15, cz + dz, RED);
+  }
+  for (let y = Y + 12; y < Y + 15; y++) setRaw(cx, y, cz, LAMP);
+  setRaw(cx, Y + 16, cz, RED);
+  const ring = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  for (let k = 1; k < 12; k++) { const [dx, dz] = ring[k % 8]; setRaw(cx + dx, Y - 1 + k, cz + dz, PLANKS); }
+  // Haus vom Leuchtturmwärter
+  const G = WL + 2;
+  for (let z = 62; z <= 66; z++) for (let x = 185; x <= 189; x++) {
+    const edge = x === 185 || x === 189 || z === 62 || z === 66;
+    for (let y = 4; y < G; y++) if (!BL[get(x, y, z)].solid) setRaw(x, y, z, DIRT);
+    setRaw(x, G - 1, z, PLANKS);
+    for (let y = G; y < G + 3; y++) setRaw(x, y, z, !edge ? AIR : y === G + 1 && (x === 187 || z === 64) ? GLASS : BRICK);
+    setRaw(x, G + 3, z, RED);
+    if (!edge) setRaw(x, G + 4, z, RED);
+  }
+  setRaw(185, G, 64, AIR); setRaw(185, G + 1, 64, AIR); setRaw(187, G + 3, 64, LAMP); setRaw(188, G, 65, BLUE); setRaw(188, G, 64, WHITE);
+  // Steg nach Westen zum Hafen, mit Lampen am Ende
+  const P = S.pier;
+  for (let z = P.z; z <= P.z + 2; z++) for (let x = P.x0; x <= 178; x++) {
+    if (get(x, WL, z) === AIR) setRaw(x, WL, z, PLANKS);
+    if (z !== P.z + 1 && (x - P.x0) % 4 === 0) for (let y = WL - 1; y > 0 && get(x, y, z) === WATER; y--) setRaw(x, y, z, LOG);
+  }
+  for (const z of [P.z, P.z + 2]) { setRaw(P.x0, WL + 1, z, LOG); setRaw(P.x0, WL + 2, z, LAMP); }
+  for (const [x, z, t] of [[180, 54, 5], [184, 52, 4], [181, 63, 4], [192, 63, 5]]) palm(x, heights[z * SX + x], z, t);
+  // Rotes Kreuz im Sand: darunter liegt der Schatz
+  const { x, z } = S.chest;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    for (let y = 4; y < WL; y++) if (get(x + dx, y, z + dz) === WATER) setRaw(x + dx, y, z + dz, SAND);
+    setRaw(x + dx, WL, z + dz, Math.abs(dx) === Math.abs(dz) ? RED : SAND);
+    for (let y = WL + 1; y < WL + 3; y++) setRaw(x + dx, y, z + dz, AIR);
+  }
+  setRaw(x, WL - 1, z, SAND); setRaw(x, WL - 2, z, GOLD);
+}
 function buildHarbor() {
   const Q = HARBOR.y, H = HARBOR, B = BASIN, COLS = [RED, BLUE, GOLD, WHITE, PLANKS];
   for (let z = H.z0; z <= H.z1; z++) for (let x = H.x0; x <= H.x1; x++) {
@@ -1317,12 +1379,12 @@ function buildMountain() {
 // Gespeicherte Bauten
 // Lampen leuchten bis LAMP_R Blöcke weit
 const LAMP_R = 8, lamps = new Set();
-const SAVE_KEY = 'megablocks4';
+const SAVE_KEY = 'megablocks5';
 let edits = {};
 try { edits = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) {}
 // Ältere Bauten aus kleineren Welten an die neue Stelle umrechnen
 try {
-  if (!localStorage.getItem(SAVE_KEY)) for (const [key, ox, oz] of [['megablocks3', 160, 160], ['megablocks2', 128, 160], ['megablocks', 128, 128]]) {
+  if (!localStorage.getItem(SAVE_KEY)) for (const [key, ox, oz] of [['megablocks4', 160, 224], ['megablocks3', 160, 160], ['megablocks2', 128, 160], ['megablocks', 128, 128]]) {
     const old = JSON.parse(localStorage.getItem(key));
     if (!old) continue;
     for (const k in old) { const x = k % ox, z = fl(k / ox) % oz, y = fl(k / (ox * oz)); edits[(y * SZ + z) * SX + x] = old[k]; }
@@ -2350,7 +2412,7 @@ function parkMesh() {
 // ── Geheimbasis zeichnen ────────────────────────────────────────────
 // Leuchtende Karte der ganzen Insel auf dem Tisch (ein Feld = 4×4 Blöcke), Punkte für alle Fahrzeuge,
 // drei Bildschirme an der Wand und die Aufzugkabine
-const MAP = { x0: 44.2, z0: 59, w: 4.5, d: 6.3, y: BASE.y + 0.8 }, mapX = x => MAP.x0 + x / SX * MAP.w, mapZ = z => MAP.z0 + z / SZ * MAP.d;
+const MAP = { x0: 44, z0: 59.5, w: 4.9, d: 5.3, y: BASE.y + 0.8 }, mapX = x => MAP.x0 + x / SX * MAP.w, mapZ = z => MAP.z0 + z / SZ * MAP.d;
 let baseMap = null;
 function quad(o, x0, z0, x1, z1, y, c) { for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z0], [x1, z1], [x0, z1]]) o.push(x, y, z, WHITE_UV[0], WHITE_UV[1], c[0], c[1], c[2]); }
 function buildBaseMap() {
@@ -2896,6 +2958,8 @@ function placeVehicles() {
   SAIL_PATHS.forEach((P, k) => vehicles.push({ type: 'boat', model: k ? 'sail2' : 'sail', color: '#c8322c', auto: true, lpath: P, s: k * 20, x: P[0].x, y: WL - 0.3, z: P[0].z, yaw: 0, pitch: 0, roll: 0, speed: 0 }));
   // Hafen: Schlepper und Frachter am Kai, ein Containerschiff kommt und fährt wieder
   vehicles.push({ type: 'boat', model: 'sub', len: 8, wid: 1.8, x: 142.6, y: WL - 0.35, z: 36, yaw: 0, pitch: 0, roll: 0, speed: 0 });
+  // Motorboot am Kai für die Fahrt zur Leuchtturminsel
+  vehicles.push({ type: 'boat', x: 142.8, y: WL - 0.35, z: 27, yaw: Math.PI / 2, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'tug', len: 7, wid: 2.6, x: 143.5, y: WL - 0.35, z: 94.5, yaw: Math.PI, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'freighter', len: 16, wid: 5, x: 145, y: WL - 0.35, z: 82, yaw: Math.PI, pitch: 0, roll: 0, speed: 0 });
   vehicles.push({ type: 'boat', model: 'cship', auto: true, s: SHIP_PATH.dock - 60, wait: 0, x: 0, y: WL - 0.35, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0 });
@@ -2935,6 +2999,7 @@ const REGIONS = {
   bahn: (x, z) => x >= 36 && x <= 74 && (z >= 2 && z <= 3 || z >= 9 && z <= 11),
   deck: (x, z) => inRect(x, z, POOL, -1) && !inRect(x, z, KIDS, 1) && get(x, POOL.y - 1, z) !== WATER,
   swim: (x, z) => inRect(x, z, BASIN_P) && get(x, POOL.y - 1, z) === WATER && get(x, POOL.y - 2, z) === WATER,
+  seaisle: (x, z) => x >= MX && heights[z * SX + x] === WL + 2 && get(x, WL + 1, z) === GRASS,
   // nicht in die Fahrgeschäfte hinein laufen
   park: (x, z) => inRect(x, z, PARK, -1) && !inRect(x, z, BUMP, 2) && Math.hypot(x + 0.5 - CAROUSEL.x, z + 0.5 - CAROUSEL.z) > 4.5 && Math.hypot(x + 0.5 - TOWER.x, z + 0.5 - TOWER.z) > 3.5 && !(Math.abs(x + 0.5 - WHEEL.x) < WHEEL.R + 1 && Math.abs(z + 0.5 - WHEEL.z) < 3),
 };
@@ -2950,7 +3015,7 @@ function initPeople() {
   let seed = 1;
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, pick = a => a[fl(rnd() * a.length)];
   const look = () => ({ shirt: pick(SHIRTS), pants: pick(PANTS), skin: pick(SKIN), hair: pick(HAIR), tall: 0.9 + rnd() * 0.2 });
-  for (const [region, n, y, R] of [['city', 26, CITY.y, CITY], ['plaza', 10, SPAWN.y, PLAZA], ['bahn', 14, TRACK.y, HBF], ['park', 16, PARK.y, PARK], ['deck', 8, POOL.y, POOL], ['swim', 9, POOL.y - 1.3, BASIN_P]]) {
+  for (const [region, n, y, R] of [['city', 26, CITY.y, CITY], ['plaza', 10, SPAWN.y, PLAZA], ['bahn', 14, TRACK.y, HBF], ['park', 16, PARK.y, PARK], ['deck', 8, POOL.y, POOL], ['swim', 9, POOL.y - 1.3, BASIN_P], ['seaisle', 3, WL + 2, { x0: 174, x1: 198, z0: 49, z1: 71 }]]) {
     const cells = [];
     const probe = { region, y };
     for (let z = R.z0; z <= R.z1; z++) for (let x = R.x0; x <= R.x1; x++) if (walkable(probe, x, z)) cells.push([x, z]);
@@ -2972,7 +3037,7 @@ function initPeople() {
 }
 initPeople();
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]], GREET = ['👋 Hallo!', '👋 Hi! Schönes Wetter heute.', '👋 Guten Tag!', '😄 Cooles Auto hast du!', '👋 Servus!', '🙂 Na, wie geht’s?'];
-let greetCd = 0;
+let greetCd = 0, isleSeen = false;
 function peopleUpdate(dt) {
   greetCd -= dt;
   if (cheer > 0) cheer -= dt;
@@ -3102,6 +3167,12 @@ function dig() {
   if (!target || target.y < 1) return;
   const { x, y, z } = target;
   if (LOCKED.has(idx(x, y, z))) { SFX.bump(); say('🔒 Die Wand der Geheimbasis ist unzerstörbar!'); return; }
+  const C = SEAISLE.chest;
+  if (x === C.x && z === C.z && y === WL - 2 && get(x, y, z) === GOLD) {
+    say('💰 Schatz gefunden! Unter dem Kreuz war Gold!', 5);
+    burst(x + 0.5, y + 2, z + 0.5, 40, 3, [[1.05, 0.85, 0.2], [1.05, 1.05, 0.5]], 1.6, 1, true, 0.12);
+    [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
+  }
   let fill = AIR;
   if (y < WL) for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) if (get(x + dx, y + dy, z + dz) === WATER) fill = WATER;
   setBlock(x, y, z, fill);
@@ -3527,7 +3598,7 @@ function toggleRide() {
   const spots = [[ca * side, -sa * side], [-ca * side, sa * side], [-Math.sin(v.yaw) * 4, -Math.cos(v.yaw) * 4], [Math.sin(v.yaw) * 5, Math.cos(v.yaw) * 5]];
   for (let r = 0; r < 6; r++) for (const [dx, dz] of spots) {
     const k = 1 + r * 0.8, x = v.x + dx * k, z = v.z + dz * k, g = groundBelow(x, z, v.y + 3);
-    if (g.water || Math.abs(g.y - v.y) > 3 || collidesAt(x, g.y, z)) continue;
+    if (g.water || Math.abs(g.y - v.y) > (v.type === 'boat' ? 3.6 : 3) || collidesAt(x, g.y, z)) continue;
     Object.assign(pl, { x, y: g.y, z, vy: 0, yaw: v.yaw });
     riding = null; v.speed = 0; v.braking = false; engine(40, 0); SFX.door();
     // Ski fahren von allein mit der Seilbahn wieder hoch
@@ -3642,6 +3713,15 @@ function heistMesh() {
   for (const g of heist.guards) {
     personMesh(g, o);
     if (g.sees) { obox(o, g.x, V.y + 2.6, g.z, time * 3, 0.08, 0.22, 0.08, glow([1.05, 0.15, 0.1])); obox(o, g.x, V.y + 2.25, g.z, time * 3, 0.08, 0.07, 0.08, glow([1.05, 0.15, 0.1])); }
+  }
+  return o;
+}
+// Zwei Lichtstrahlen, die sich nachts um den Leuchtturm drehen
+function beamMesh() {
+  const o = [], T = SEAISLE.tower, x = T.x + 0.5, z = T.z + 0.5, y = T.y + 13.5, L = 45, w = 2.6;
+  for (const k of [0, Math.PI]) {
+    const a = time * 0.6 + k, s = Math.sin(a), c = Math.cos(a), ex = x + s * L, ez = z + c * L;
+    for (const [dx, dy, dz] of [[c * w, 0, -s * w], [0, w, 0]]) for (const q of [[x, y, z], [ex + dx, y + dy, ez + dz], [ex - dx, y - dy, ez - dz]]) o.push(...q, WHITE_UV[0], WHITE_UV[1], 1.05, 1, 0.7);
   }
   return o;
 }
@@ -3891,7 +3971,7 @@ hud.addEventListener('pointerdown', e => {
   if (state === 'title') {
     if (hit(startBtn(), x, y)) start();
     else if (hit(resetBtn(), x, y)) {
-      if (resetArmed > 0) { edits = {}; try { localStorage.removeItem(SAVE_KEY); } catch (er) {} location.reload(); }
+      if (resetArmed > 0) { edits = {}; try { localStorage.setItem(SAVE_KEY, '{}'); } catch (er) {} location.reload(); }
       else resetArmed = 3;
     }
     return;
@@ -3994,6 +4074,7 @@ function update(dt) {
   lakeLife(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
+  if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 18) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
   heistUpdate(dt);
   chaseUpdate(dt);
   missionUpdate(dt);
@@ -4139,6 +4220,7 @@ function render() {
   gl.uniform1f(U.uAlpha, 0.72);
   gl.uniformMatrix4fv(U.uModel, false, IDENT);
   for (const c of vis) if (c.wa.n) { gl.bindBuffer(gl.ARRAY_BUFFER, c.wa.buf); attribs(true); gl.drawArrays(gl.TRIANGLES, 0, c.wa.n); }
+  if (S.night > 0.1 && Math.hypot(eye[0] - SEAISLE.x, eye[2] - SEAISLE.z) < 130) { gl.uniform1f(U.uAlpha, 0.22 * S.night); drawArray(beamMesh(), IDENT); gl.uniform1f(U.uAlpha, 0.72); }
   if (heist) { gl.uniform1f(U.uAlpha, 0.45); drawArray(coneMesh(), IDENT); gl.uniform1f(U.uAlpha, 0.72); }
   drawArray(oceanMesh, IDENT);
   gl.uniform1f(U.uAlpha, 0.85);
