@@ -193,6 +193,29 @@ const HOUSES = [
 const BASE = { x0: 36, x1: 50, z0: 55, z1: 66, y: 10 }, LIFT = { x: 42, z: 57, stop: 59.4 }, BTUN = { x0: 38, x1: 41 }, DOOR = { cells: [] };
 // Wände, Boden und Decke von Basis und Tunnel kann man nicht abbauen, sonst wäre die Basis nicht mehr geheim
 const LOCKED = new Set();
+// Versteck der Schattenbande unter der Geheimbasis (# Wand, C Kiste zum Verstecken, L Laser), Norden ist oben.
+// Zwischen den U-Bahn-Tunneln ist genau so viel Platz
+const VAULT = { x0: 36, z0: 49, y: 3, start: { x: 50.5, z: 66.4 }, gem: { x: 49.5, z: 51.2 }, hatch: { x: 47.5, z: 57.2 }, rows: [
+  '#################',
+  '#.......#.......#',
+  '#.......#.......#',
+  '#..CC...#.......#',
+  '#..CC...L..CC...#',
+  '#.......L..CC...#',
+  '#.......#.......#',
+  '#..CC...#.......#',
+  '#.......#########',
+  '###..############',
+  '#...............#',
+  '#...............#',
+  '#..CCC..CC..CC..#',
+  '#..CCC..CC..CC..#',
+  '#...............#',
+  '#...............#',
+  '#..CC..CC...CC..#',
+  '#...............#',
+  '#################'] };
+const vaultCell = (x, z) => (VAULT.rows[fl(z) - VAULT.z0] || '')[fl(x) - VAULT.x0] || '#';
 // Gesunkenes Schiff mit Schatzkiste auf dem Grund des Hafenbeckens, nur mit dem U-Boot zu finden
 const WRECK = { x: 151, z: 62, y: 4 };
 // Geheimer Hubschrauberlandeplatz auf dem Dach: hinter einer Brüstung versteckt, Lichter nur an, wenn der Hubschrauber fliegt
@@ -354,6 +377,7 @@ function generate() {
   buildAutobahn(plazaH);
   buildTrack(plazaH);
   buildBase();
+  buildVault();
   buildStadium();
   buildPool();
   buildServices();
@@ -775,6 +799,17 @@ function buildBase() {
     if (y === Y - 1 || y === Y + 5 || x === B.x0 || x === B.x1 || z === B.z0 || z === B.z1) lock(x, y, z);
   for (const z in roof) for (let x = T.x0 - 1; x <= T.x1 + 1; x++) for (let y = roof[z] - 6; y <= roof[z] - 1; y++) lock(x, y, +z);
   for (const c of DOOR.cells) lock(c.x, c.y, c.z);
+}
+function buildVault() {
+  const V = VAULT, Y = V.y;
+  V.rows.forEach((row, j) => [...row].forEach((c, i) => {
+    const x = V.x0 + i, z = V.z0 + j;
+    for (let y = Y - 1; y <= Y + 4; y++) {
+      setRaw(x, y, z, y === Y - 1 ? ((x + z) % 2 ? ASPHALT : STONE) : y === Y + 4 ? STONE : c === '#' ? (y === Y + 2 ? RED : BRICK) : c === 'C' && y < Y + 2 ? PLANKS : AIR);
+      LOCKED.add(idx(x, y, z));
+    }
+  }));
+  for (const [x, z] of [[40, 51], [40, 56], [46, 51], [50, 55], [39, 60], [45, 60], [50, 60], [39, 64], [45, 64], [50, 65]]) setRaw(x, Y + 4, z, LAMP);
 }
 function buildStadium() {
   const S = STADIUM, P = PITCH, Y = S.y, I = { x0: P.x0 - 2, x1: P.x1 + 2, z0: P.z0 - 1, z1: P.z1 + 1 }, mx = (P.x0 + P.x1) / 2, mz = (P.z0 + P.z1) / 2;
@@ -2111,7 +2146,7 @@ function buildSlideMesh() {
 }
 // Geheimaufzug zwischen Basis, Eingangshalle und Dach; am Ziel steigst du von selbst aus
 const LIFT_SAY = {
-  [BASE.y]: '🕵️ Willkommen in der Geheimbasis! Auf dem Tisch ist die Karte, hinten stehen Agentenauto und Motorrad.',
+  [BASE.y]: '🕵️ Willkommen in der Geheimbasis! Auf dem Tisch ist die Karte, hinten stehen Agentenauto und Motorrad. Und die rote Falltür?',
   [CITY.y]: '🏢 Zurück im Hochhaus. Psst, nichts verraten!',
   [ROOF.y]: '🚁 Oben auf dem Dach wartet der Bananen-Hubschrauber!',
 };
@@ -3424,6 +3459,7 @@ function driveSub(v, dt, inp) {
   engine(40 + Math.abs(v.speed) * 5, 0.03);
 }
 function nearVehicle() {
+  if (heist) return null;
   let best = null;
   for (const v of vehicles) {
     if (v.auto) continue;
@@ -3441,6 +3477,7 @@ function nearVehicle() {
   return best && best.v;
 }
 function toggleRide() {
+  if (hatchShown()) { if (heist) heistEnd(false); else heistStart(); return; }
   if (!riding) {
     const v = nearVehicle();
     if (!v) return;
@@ -3496,6 +3533,149 @@ function toggleRide() {
     return;
   }
   say(v.type === 'boat' ? '🏝️ Fahr erst ans Ufer!' : v.type === 'train' ? '🚉 Halt am Bahnhof, da kannst du aussteigen.' : 'Hier ist kein Platz zum Aussteigen.');
+}
+
+// ── Mission: die Goldene Banane ─────────────────────────────────────
+// Unter der Basis versteckt sich die Schattenbande. An den Wachen vorbeischleichen, die Banane nehmen, zurück zur Leiter.
+// Die Wachen sehen nur, was in ihrem Lichtkegel auf dem Boden liegt; Kisten und Wände verdecken dich.
+let heist = null, heistBest = +localStorage.getItem('megablocksHeist') || 0;
+const GUARDS = [
+  { sp: 1.6, way: [[38, 59.9], [50.4, 59.9], [50.4, 63.9], [38, 63.9]] },
+  { sp: 1.4, way: [[42.4, 51.2], [42.4, 55], [38, 55], [38, 51.2]] },
+  { sp: 1.4, way: [[50.4, 55.6], [46.2, 55.6], [46.2, 51.8], [50.4, 51.8]] },
+];
+const VIEW = { half: 0.5, range: 5.5 };
+const atLadder = (x, z) => Math.hypot(x - VAULT.start.x, z - VAULT.start.z) < 1.9;
+const hatchShown = () => !riding && (heist ? atLadder(pl.x, pl.z) : Math.abs(pl.y - BASE.y) < 1 && Math.hypot(pl.x - VAULT.hatch.x, pl.z - VAULT.hatch.z) < 1.7);
+const laserOn = () => heist.t % 5 < 2.4;
+// Nach jedem Erwischtwerden sehen die Wachen etwas weniger weit, damit es jeder schaffen kann
+const viewRange = () => VIEW.range - Math.min(3, heist.caught * 0.6);
+function freeRay(x, z, a, max) {
+  let d = 0;
+  while (d < max) { const c = vaultCell(x + Math.sin(a) * (d + 0.1), z + Math.cos(a) * (d + 0.1)); if (c === '#' || c === 'C') break; d += 0.1; }
+  return Math.min(d, max);
+}
+function toStart() { Object.assign(pl, { x: VAULT.start.x, y: VAULT.y, z: VAULT.start.z, vy: 0, yaw: -Math.PI / 2, pitch: 0 }); }
+function heistStart() {
+  heist = { t: 0, caught: 0, got: false, meter: 0, flash: 0, guards: GUARDS.map((g, i) => ({ ...g, x: g.way[0][0], z: g.way[0][1], y: VAULT.y, to: 1, wait: 0, phase: 0, hop: 0, yaw: 0, sees: false, region: 'guard',
+    shirt: '#3b2357', pants: '#17191e', skin: SKIN[i], hair: '#17191e', tall: 1.1 })) };
+  toStart(); SFX.door();
+  say('🍌 Die Schattenbande hat die Goldene Banane!', 3);
+}
+function heistCaught(why) {
+  heist.caught++; heist.meter = 0; heist.flash = 1; heist.got = false;
+  toStart();
+  tone(700, 0.25, 'square', 0.05, -300); setTimeout(() => tone(400, 0.4, 'square', 0.05, -200), 220);
+  say(why, 3.5);
+}
+function heistEnd(won) {
+  const h = heist;
+  heist = null; SFX.door();
+  Object.assign(pl, { x: VAULT.hatch.x, y: BASE.y, z: VAULT.hatch.z, vy: 0, yaw: 0, pitch: 0 });
+  if (!won) { say('🪜 Zurück in der Basis. Versuch es bald wieder!', 3); return; }
+  const stars = 1 + (h.caught === 0) + (h.t < 75);
+  if (stars > heistBest) { heistBest = stars; try { localStorage.setItem('megablocksHeist', stars); } catch (e) {} }
+  say(`🍌 Geschafft! ${'⭐'.repeat(stars)} in ${Math.round(h.t)} s${stars < 3 ? h.caught ? ' · Ohne Erwischen gibt es mehr!' : ' · Schneller als 75 s gibt mehr!' : ' · Perfekt!'}`, 6);
+  burst(pl.x, pl.y + 2, pl.z + 1, 40, 3, [[1.05, 0.85, 0.2], [1.05, 1.05, 0.5]], 1.6, 1, true, 0.12);
+  [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
+}
+function heistUpdate(dt) {
+  if (!heist) return;
+  const h = heist, wasOn = laserOn();
+  if (h.t < 3 && h.t + dt >= 3 && !h.caught) say('🤫 Bleib aus den Lichtkegeln!', 3);
+  h.t += dt; h.flash = Math.max(0, h.flash - dt);
+  if (laserOn() && !wasOn && Math.hypot(pl.x - 44.5, pl.z - 54) < 7) tone(1200, 0.08, 'sine', 0.02);
+  let seen = false;
+  for (const g of h.guards) {
+    const [tx, tz] = g.way[g.to], dx = tx - g.x, dz = tz - g.z, d = Math.hypot(dx, dz), dxp = pl.x - g.x, dzp = pl.z - g.z, dist = Math.hypot(dxp, dzp), a = Math.atan2(dxp, dzp);
+    const was = g.sees;
+    g.sees = dist < viewRange() && Math.abs(angDiff(g.yaw, a)) < VIEW.half && freeRay(g.x, g.z, a, dist) >= dist - 0.15 && !atLadder(pl.x, pl.z);
+    if (g.sees) { seen = true; g.phase = 0; if (!was) tone(880, 0.12, 'square', 0.04, 200); g.yaw += clamp(angDiff(g.yaw, a), -1.5 * dt, 1.5 * dt); continue; }
+    if (d < 0.05) { g.to = (g.to + 1) % g.way.length; g.wait = 0.7; continue; }
+    const turn = angDiff(g.yaw, Math.atan2(dx, dz));
+    if (g.wait > 0) { g.wait -= dt; g.phase = 0; continue; }
+    if (Math.abs(turn) > 0.05) { g.yaw += clamp(turn, -2.2 * dt, 2.2 * dt); g.phase = 0; continue; }
+    const st = Math.min(d, g.sp * dt);
+    g.x += dx / d * st; g.z += dz / d * st; g.phase += dt * 7;
+  }
+  h.meter = clamp(h.meter + (seen ? dt / 0.75 : -dt / 1.5), 0, 1);
+  if (h.meter >= 1) { heistCaught(h.got ? '🚨 Erwischt! Die Banane ist wieder im Tresor.' : '🚨 Erwischt! Versteck dich hinter den Kisten.'); return; }
+  if (laserOn() && (vaultCell(pl.x - 0.3, pl.z) === 'L' || vaultCell(pl.x + 0.3, pl.z) === 'L')) { heistCaught('⚡ Autsch, der Laser! Warte, bis er ausgeht.'); return; }
+  if (!h.got && Math.hypot(pl.x - VAULT.gem.x, pl.z - VAULT.gem.z) < 1.4) {
+    h.got = true;
+    say('🍌 Du hast die Goldene Banane! Jetzt zurück zur Leiter!', 4.5);
+    burst(VAULT.gem.x, VAULT.y + 1.5, VAULT.gem.z, 25, 2, [[1.05, 0.85, 0.2]], 1.2, 1, true, 0.1);
+    [784, 988, 1175].forEach((n, i) => setTimeout(() => tone(n, 0.15, 'square', 0.04), i * 100));
+  }
+  if (h.got && atLadder(pl.x, pl.z)) heistEnd(true);
+}
+function goldBanana(o, x, y, z, s) {
+  const gold = [1.5, 1.15, 0.2], tip = [0.42, 0.29, 0.13], a = time * 1.5, ca = Math.cos(a), sa = Math.sin(a);
+  for (let k = -3; k <= 3; k++) obox(o, x + ca * k * 0.11 * s, y + k * k * 0.02 * s, z - sa * k * 0.11 * s, a, 0.07 * s, (0.1 - Math.abs(k) * 0.012) * s, (0.1 - Math.abs(k) * 0.012) * s, Math.abs(k) === 3 ? tip : gold);
+}
+function heistMesh() {
+  const o = [], glow = c => c.map(k => k * 1.5), V = VAULT, steel = [0.55, 0.58, 0.62];
+  if (!heist) {
+    // Falltür in der Basis, blinkt wenn du in der Nähe bist; daneben die Banane, sobald du sie einmal geholt hast
+    const { x, z } = V.hatch, on = Math.floor(time * 2) % 2 === 0;
+    obox(o, x, BASE.y + 0.03, z, 0, 0.8, 0.03, 0.8, on ? glow([1.05, 0.25, 0.2]) : [0.5, 0.1, 0.1]);
+    obox(o, x, BASE.y + 0.05, z, 0, 0.68, 0.03, 0.68, [0.2, 0.21, 0.25]);
+    for (let k = -2; k <= 2; k++) obox(o, x, BASE.y + 0.09, z + k * 0.24, 0, 0.45, 0.02, 0.05, steel);
+    if (heistBest) { obox(o, 49.3, BASE.y + 0.5, 56.6, 0, 0.3, 0.5, 0.3, [0.9, 0.9, 0.95]); goldBanana(o, 49.3, BASE.y + 1.25, 56.6, 1); }
+    return o;
+  }
+  // Leiter am Start und Leuchtring darunter
+  const S = V.start;
+  for (const s of [-1, 1]) obox(o, 51.85, V.y + 2, S.z + s * 0.35, 0, 0.05, 2, 0.05, steel);
+  for (let k = 0; k < 9; k++) obox(o, 51.85, V.y + 0.3 + k * 0.42, S.z, 0, 0.04, 0.04, 0.35, steel);
+  obox(o, S.x, V.y + 0.015, S.z, 0, 0.55, 0.015, 0.55, glow([0.2, 1, 0.4]));
+  // Podest mit der Banane
+  obox(o, V.gem.x, V.y + 0.5, V.gem.z, 0, 0.35, 0.5, 0.35, [0.9, 0.9, 0.95]);
+  if (!heist.got) goldBanana(o, V.gem.x, V.y + 1.3, V.gem.z, 1.2);
+  // Lasertür: Pfosten immer, Strahlen nur wenn an
+  for (const z of [53.06, 54.94]) obox(o, 44.5, V.y + 2, z, 0, 0.12, 2, 0.06, [0.25, 0.26, 0.3]);
+  if (laserOn()) for (let k = 0; k < 6; k++) obox(o, 44.5, V.y + 0.3 + k * 0.6, 54, 0, 0.03, 0.03, 0.95, glow([1.05, 0.12, 0.12]));
+  for (const g of heist.guards) {
+    personMesh(g, o);
+    if (g.sees) { obox(o, g.x, V.y + 2.6, g.z, time * 3, 0.08, 0.22, 0.08, glow([1.05, 0.15, 0.1])); obox(o, g.x, V.y + 2.25, g.z, time * 3, 0.08, 0.07, 0.08, glow([1.05, 0.15, 0.1])); }
+  }
+  return o;
+}
+function coneMesh() {
+  const o = [], n = 14, R = viewRange(), y = VAULT.y + 0.04;
+  for (const g of heist.guards) {
+    const c = g.sees ? [1.05, 0.12, 0.1] : [1.05, 0.9, 0.2], P = [];
+    for (let i = 0; i <= n; i++) { const a = g.yaw - VIEW.half + 2 * VIEW.half * i / n, d = freeRay(g.x, g.z, a, R); P.push([g.x + Math.sin(a) * d, g.z + Math.cos(a) * d]); }
+    for (let i = 0; i < n; i++) for (const [x, z] of [[g.x, g.z], P[i], P[i + 1]]) o.push(x, y, z, WHITE_UV[0], WHITE_UV[1], c[0], c[1], c[2]);
+  }
+  return o;
+}
+function drawHeist() {
+  const h = heist, w = W(), H0 = H(), V = VAULT, c = clamp(Math.min(w, H0) * 0.02, 6, 10), X = 10, Y = 64, mx = x => X + (x - V.x0) * c, my = z => Y + (z - V.z0) * c;
+  if (h.flash > 0) { hx.fillStyle = `rgba(230,30,30,${h.flash * 0.5})`; hx.fillRect(0, 0, w, H0); }
+  if (h.meter > 0) { hx.strokeStyle = `rgba(255,40,40,${h.meter})`; hx.lineWidth = 14; hx.strokeRect(0, 0, w, H0); }
+  // Agentenradar: Karte vom Versteck mit Wachen und ihren Lichtkegeln
+  hx.fillStyle = 'rgba(8,20,14,0.8)'; hx.fillRect(X, Y, 17 * c, 19 * c);
+  V.rows.forEach((row, j) => [...row].forEach((q, i) => {
+    if (q === '.' || q === 'L' && !laserOn()) return;
+    hx.fillStyle = q === '#' ? '#3f8f5f' : q === 'C' ? '#a87a44' : '#ff3b3b'; hx.fillRect(X + i * c, Y + j * c, c + 0.5, c + 0.5);
+  }));
+  const dot = (x, z, r, col) => { hx.fillStyle = col; hx.beginPath(); hx.arc(mx(x), my(z), r, 0, 7); hx.fill(); };
+  const R = viewRange();
+  for (const g of h.guards) {
+    hx.fillStyle = g.sees ? 'rgba(255,60,60,0.6)' : 'rgba(255,225,70,0.45)'; hx.beginPath(); hx.moveTo(mx(g.x), my(g.z));
+    for (let i = 0; i <= 8; i++) { const a = g.yaw - VIEW.half + VIEW.half * i / 4, d = freeRay(g.x, g.z, a, R); hx.lineTo(mx(g.x + Math.sin(a) * d), my(g.z + Math.cos(a) * d)); }
+    hx.fill(); dot(g.x, g.z, c * 0.5, '#ff5a5a');
+  }
+  if (Math.floor(time * 3) % 3) { const q = h.got ? V.start : V.gem; dot(q.x, q.z, c * 0.6, h.got ? '#5dff8a' : '#ffd34d'); }
+  hx.save(); hx.translate(mx(pl.x), my(pl.z)); hx.rotate(Math.PI - pl.yaw);
+  hx.fillStyle = '#fff'; hx.beginPath(); hx.moveTo(0, -c); hx.lineTo(c * 0.7, c * 0.7); hx.lineTo(-c * 0.7, c * 0.7); hx.fill(); hx.restore();
+  txt(h.got ? '🪜 Zurück zur Leiter!' : '🍌 Hol die Goldene Banane!', w / 2, 24, 18, '#ffd34d');
+  // Auge: wie sehr dich eine Wache gerade entdeckt
+  const bw = 150, bx = w / 2 - bw / 2;
+  rr(bx, 42, bw, 14, 7); hx.fillStyle = 'rgba(0,0,0,0.5)'; hx.fill();
+  if (h.meter > 0.02) { rr(bx, 42, Math.max(14, bw * h.meter), 14, 7); hx.fillStyle = h.meter > 0.6 ? '#ff3b3b' : '#ffb03b'; hx.fill(); }
+  txt('👁️', bx - 16, 49, 18);
 }
 
 // ── Geheimcode für den Aufzug in die Basis ──────────────────────────
@@ -3590,6 +3770,7 @@ function layout() {
     L.brake = { x: w - m - 2 * s - 12, y: h - m - s, w: s, h: s, label: 'BREMSE' };
   } else {
     L.jump = { x: w - m - s, y: h - m - s, w: s, h: s, label: '⤒' };
+    if (heist) return L;
     L.dig = { x: w - m - 2 * s - 12, y: h - m - s, w: s, h: s, label: '⛏️' };
     L.build = { x: w - m - s, y: h - m - 2 * s - 12, w: s, h: s, label: '🧱' };
   }
@@ -3612,13 +3793,13 @@ hud.addEventListener('pointerdown', e => {
   if (pad) { const k = padLayout().keys.find(k => hit(k, x, y)); if (k) padKey(k.k); return; }
   const L = layout();
   if ((!locked || e.pointerType !== 'mouse') && hit(L.clock, x, y)) { skipTime(); return; }
-  if (!riding && hit(L.hotbar, x, y)) { sel = clamp(fl((x - L.hotbar.x) / L.hotbar.slot), 0, HOTBAR.length - 1); SFX.pick(); return; }
+  if (!riding && !heist && hit(L.hotbar, x, y)) { sel = clamp(fl((x - L.hotbar.x) / L.hotbar.slot), 0, HOTBAR.length - 1); SFX.pick(); return; }
   if (doorShown() && hit(L.door, x, y)) { toggleRide(); return; }
   if (riding && riding.type === 'train' && hit(L.sw, x, y)) { toggleSwitch(); return; }
   if (roofShown() && hit(L.sw, x, y)) { liftGo(vehicles.find(v => v.kind === 'lift'), ROOF.y); return; }
   if (!touchUI && e.pointerType === 'mouse') {
     if (!locked && (!riding || riding.type === 'ride')) { hud.requestPointerLock && hud.requestPointerLock(); return; }
-    if (!riding) { if (e.button === 0) dig(); else if (e.button === 2) build(); }
+    if (!riding && !heist) { if (e.button === 0) dig(); else if (e.button === 2) build(); }
     return;
   }
   for (const k of ['gas', 'brake', 'jump', 'dig', 'build']) if (hit(L[k], x, y)) {
@@ -3659,7 +3840,7 @@ function inputs() {
   if (riding) return { gas: k('KeyW') || k('ArrowUp') || isHeld('gas'), brake: k('KeyS') || k('ArrowDown') || isHeld('brake'), steer: clamp(-side, -1, 1) };
   return { fwd: clamp(fwd, -1, 1), side: clamp(side, -1, 1), jump: k('Space') || isHeld('jump') };
 }
-const doorShown = () => state === 'play' && (riding || nearVehicle());
+const doorShown = () => state === 'play' && (riding || hatchShown() || nearVehicle());
 const roofShown = () => state === 'play' && !riding && Math.abs(pl.y - BASE.y) < 1.5 && Math.hypot(LIFT.x - pl.x, LIFT.stop - pl.z) < 3.6;
 
 // ── Ablauf ──────────────────────────────────────────────────────────
@@ -3693,7 +3874,7 @@ function update(dt) {
   } else {
     walkUpdate(dt, inp);
     const eye = [pl.x, pl.y + 1.62, pl.z];
-    target = raycast(eye, lookDir(), 6);
+    target = heist ? null : raycast(eye, lookDir(), 6);
   }
   // Propeller trudelt aus
   for (const v of vehicles) if (v.type === 'plane' && v !== riding) v.prop += Math.max(0, v.speed) * dt;
@@ -3706,6 +3887,7 @@ function update(dt) {
   lakeLife(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
+  heistUpdate(dt);
   missionUpdate(dt);
   ridesUpdate(dt);
 }
@@ -3798,7 +3980,7 @@ function render() {
   drawArray(flumeMesh, IDENT);
   drawArray(coasterTrack, IDENT);
   drawArray(parkMesh(), IDENT);
-  if (Math.hypot(eye[0] - 43, eye[2] - 60) < (riding && riding.type === 'heli' ? 150 : 40)) { if (!baseMap) buildBaseMap(); drawArray(baseMap, IDENT); drawArray(baseMesh(), IDENT); }
+  if (Math.hypot(eye[0] - 43, eye[2] - 60) < (riding && riding.type === 'heli' ? 150 : 40)) { if (!baseMap) buildBaseMap(); drawArray(baseMap, IDENT); drawArray(baseMesh(), IDENT); if (heist) gl.uniform3f(U.uSun, 2.6, 2.4, 2.1); drawArray(heistMesh(), IDENT); gl.uniform3f(U.uSun, ...S.sun); }
   if (!mountainStatic) buildMountainMesh();
   drawArray(mountainStatic, IDENT);
   drawArray(mountainMesh(eye), IDENT);
@@ -3848,6 +4030,7 @@ function render() {
   gl.uniform1f(U.uAlpha, 0.72);
   gl.uniformMatrix4fv(U.uModel, false, IDENT);
   for (const c of vis) if (c.wa.n) { gl.bindBuffer(gl.ARRAY_BUFFER, c.wa.buf); attribs(true); gl.drawArrays(gl.TRIANGLES, 0, c.wa.n); }
+  if (heist) { gl.uniform1f(U.uAlpha, 0.45); drawArray(coneMesh(), IDENT); gl.uniform1f(U.uAlpha, 0.72); }
   drawArray(oceanMesh, IDENT);
   gl.uniform1f(U.uAlpha, 0.85);
   gl.uniform2f(U.uFogR, 150, 300);
@@ -3872,7 +4055,8 @@ function drawHUD() {
   hx.clearRect(0, 0, w, h);
   if (state === 'title') { drawTitle(); return; }
   const L = layout();
-  if (!riding) {
+  if (heist) drawHeist();
+  else if (!riding) {
     // Fadenkreuz
     hx.strokeStyle = 'rgba(255,255,255,0.9)'; hx.lineWidth = 2;
     hx.beginPath(); hx.moveTo(w / 2 - 9, h / 2); hx.lineTo(w / 2 + 9, h / 2); hx.moveTo(w / 2, h / 2 - 9); hx.lineTo(w / 2, h / 2 + 9); hx.stroke();
@@ -3915,7 +4099,7 @@ function drawHUD() {
     hx.save(); hx.translate(d.x + d.w / 2, d.y + d.h / 2); hx.scale(pulse, pulse);
     rr(-d.w / 2, -d.h / 2, d.w, d.h, 14); hx.fillStyle = riding ? 'rgba(0,0,0,0.5)' : 'rgba(31,79,209,0.88)'; hx.fill();
     hx.strokeStyle = 'rgba(255,255,255,0.7)'; hx.lineWidth = 2; hx.stroke();
-    txt(riding ? '🚪 Aussteigen' : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : `${vicon(v)} Einsteigen`, 0, 0, 17);
+    txt(riding ? '🚪 Aussteigen' : !v ? (heist ? '🪜 Zurück nach oben' : '🍌 Mission starten') : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : `${vicon(v)} Einsteigen`, 0, 0, 17);
     hx.restore();
     if (!touchUI) txt('Taste E', d.x + d.w / 2, d.y + d.h + 12, 12, '#fff', 'center', 700);
   }
@@ -3929,9 +4113,10 @@ function drawHUD() {
     hx.globalAlpha = clamp(msg.t * 2, 0, 1);
     const y = h * 0.3;
     hx.font = '800 17px system-ui, sans-serif';
-    const tw = Math.min(w * 0.9, hx.measureText(msg.text).width + 36);
+    // lange Texte im Hochformat kleiner schreiben, damit nichts abgeschnitten wird
+    const full = hx.measureText(msg.text).width + 36, tw = Math.min(w * 0.94, full);
     rr(w / 2 - tw / 2, y - 22, tw, 44, 14); hx.fillStyle = 'rgba(15,30,80,0.82)'; hx.fill();
-    txt(msg.text, w / 2, y, 17, '#fff', 'center', 800);
+    txt(msg.text, w / 2, y, 17 * tw / full, '#fff', 'center', 800);
     hx.globalAlpha = 1;
   }
   if (!touchUI) {
