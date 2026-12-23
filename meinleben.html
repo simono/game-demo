@@ -306,12 +306,23 @@ const JOBS = [
 let S = null, P = null, state = 'start', time = 0, cam = { yaw: 0, pitch: 0.32, drag: 0 }, npcs = [], traffic = [], parts = [], shift = null, ball = null, ride = null, spot = null, hold = 0, camAt = null, follow = [];
 const ph = () => PHASES[S.phase], age = () => ph().age, adult = () => S.phase >= 3, job = () => JOBS.find(j => j.id === S.job), old = () => S.phase >= 7;
 const newPerson = (a, look = pick(LOOKS)) => ({ name: pick(NAMES), age: a, ...look, shirt: pick(SHIRTS), pants: pick(PANTS), long: Math.random() < 0.5, hearts: 0, fav: ri(0, 2) });
-function newLife(name, li, money = 0) {
-  S = { name, ...LOOKS[li], li, shirt: '#3498db', pants: '#2b3a67', long: false, phase: 0, t: 0, money, happy: 70, smart: 10, fit: 20, goals: 0, school: 0, shifts: 0, job: null, houses: [], cars: [], partner: -1, married: false, kids: [], people: [], pc: {}, bonus: false, log: [], met: {} };
+function newLife(name, li) {
+  S = { name, ...LOOKS[li], li, shirt: '#3498db', pants: '#2b3a67', long: false, phase: 0, t: 0, money: 0, happy: 70, smart: 10, fit: 20, goals: 0, school: 0, shifts: 0, job: null, houses: [], cars: [], partner: -1, married: false, kids: [], people: [], pc: {}, bonus: false, log: [], met: {} };
   // Manche sind so alt wie du und wachsen mit dir auf, andere sind schon groß
   for (let i = 0; i < 9; i++) S.people.push(newPerson(1)); for (let i = 0; i < 9; i++) S.people.push(newPerson(ri(25, 60)));
   S.people.forEach((p, i) => { p.name = NAMES[(i * 7 + li) % NAMES.length]; });
   begin('eltern');
+}
+// Nach dem Tod geht es als erwachsenes Kind weiter: so alt, wie es gerade ist, mit dem Erbe der Eltern
+const heirPhase = k => Math.max(1, PHASES.findLastIndex(p => p.age <= k.age));
+function heirLife(k, O) {
+  newLife(k.name, 0);
+  const phase = heirPhase(k), a = PHASES[phase].age;
+  Object.assign(S, { skin: k.skin, hair: k.hair, shirt: k.shirt, pants: k.pants, long: k.long, phase, heir: O.name, smart: 45, fit: 50, happy: 60, money: Math.round(Math.max(0, O.money) / O.kids.length), houses: [...O.houses], cars: [...O.cars], log: [`👪 Kind von ${O.name}`] });
+  S.people.forEach((p, i) => { if (i < 9) p.age = a; if (p.name === k.name) p.name = 'Mats'; });
+  // Die Geschwister leben auch in der Stadt
+  O.kids.filter(q => q !== k).forEach((q, i) => { S.people[17 - i] = { ...q, hearts: 6, fav: ri(0, 2), sib: true }; });
+  begin(S.houses.at(-1) || 'eltern');
 }
 function begin(room) {
   P = { x: 0, y: 0, z: 0, vy: 0, yaw: PI, ph: 0, mv: false, room };
@@ -417,7 +428,7 @@ function spots() {
     return L;
   }
   const D = (id, label, fn) => { const p = place(id); add(p.door.x, p.door.z, 2.3, label, fn); };
-  D('eltern', '🚪 Zu Mama und Papa', () => goIn('eltern')); D('schule', adult() ? '📚 Etwas Neues lernen' : '📚 In die Schule gehen', quiz); D('rathaus', '🏛️ Ins Rathaus', townHall); D('autohaus', '🚗 Fahrzeuge anschauen', shop);
+  D('eltern', S.heir ? '🚪 Ins Haus der Großeltern' : '🚪 Zu Mama und Papa', () => goIn('eltern')); D('schule', adult() ? '📚 Etwas Neues lernen' : '📚 In die Schule gehen', quiz); D('rathaus', '🏛️ Ins Rathaus', townHall); D('autohaus', '🚗 Fahrzeuge anschauen', shop);
   add(-12, 14.6, 2, '🍦 Eis kaufen (5 €)', once('ice', () => { if (S.money < 5) { say('🍦 Du hast kein Geld dabei.'); S.pc.ice = 0; return; } S.money -= 5; gain('happy', 7); say('🍦 Mmmh, Erdbeere! Glück +7'); good(); }));
   for (const p of PLACES) if (p.price) { if (S.houses.includes(p.id)) D(p.id, `🚪 ${p.name} betreten`, () => goIn(p.id)); else D(p.id, `💰 Kaufen: ${euro(p.price)}`, () => buyHouse(p)); }
   const j = job(); if (j && !old()) { const at = j.at ? place(j.at).door : { x: FIELD.x, z: FIELD.z - 14 }; add(at.x, at.z, 2.6, `${j.icon} Arbeit starten (${euro(j.pay)})`, startShift); }
@@ -451,9 +462,9 @@ function talk(n) {
   const ans = i => () => { const top = i === p.fav, was = p.hearts; p.hearts = Math.min(10, p.hearts + (top ? 2 : 1)); n.cool = 5; gain('happy', top ? 5 : 3); tone(top ? 900 : 600, 0.2, 'triangle', 0.06, 200); puff(n.x, 2, n.z, '#ff5a8a', 5);
     if (was < 3 && p.hearts >= 3) { S.pc.friend = 1; S.log.push(`🤝 ${p.name} wird dein Freund oder deine Freundin`); good(); done(`🤝 ${p.name} und du seid jetzt befreundet!`, 3.5); } else done(top ? `😍 ${p.name} mag ${T3[i][1]} total! ❤️❤️` : `🙂 ${p.name} freut sich. ❤️`); };
   const ch = T3.map((t, i) => [t[0], ans(i)]);
-  if (adult() && p.age >= 25 && Math.abs(p.age - age()) <= 10 && S.partner < 0 && p.hearts >= 4) ch.push(['💕 Wollen wir zusammen sein?', () => { S.partner = n.i; S.pc.love = 1; p.age = age(); p.hearts = 10; gain('happy', 18); S.log.push(`💕 Du verliebst dich in ${p.name}`); good(); confetti(n.x, 1.5, n.z); done(`💕 ${p.name} sagt JA! Ihr seid jetzt ein Paar.`, 4); follow = []; save(); }]);
+  if (adult() && p.age >= 25 && Math.abs(p.age - age()) <= 10 && !p.sib && S.partner < 0 && p.hearts >= 4) ch.push(['💕 Wollen wir zusammen sein?', () => { S.partner = n.i; S.pc.love = 1; p.age = age(); p.hearts = 10; gain('happy', 18); S.log.push(`💕 Du verliebst dich in ${p.name}`); good(); confetti(n.x, 1.5, n.z); done(`💕 ${p.name} sagt JA! Ihr seid jetzt ein Paar.`, 4); follow = []; save(); }]);
   ch.push(['Tschüss!', () => { n.cool = 4; closeModal(); }, false, true]);
-  ask(p.age < 18 ? '🧒' : p.age > 62 ? '🧓' : '🧑', `${p.name}, ${p.age} Jahre`, '❤️'.repeat(Math.min(10, p.hearts)) + (p.hearts >= 3 ? ' befreundet' : p.hearts ? '' : 'Ihr kennt euch noch nicht.'), ch);
+  ask(p.age < 18 ? '🧒' : p.age > 62 ? '🧓' : '🧑', `${p.name}, ${p.age} Jahre`, '❤️'.repeat(Math.min(10, p.hearts)) + (p.sib ? ' Geschwister' : p.hearts >= 3 ? ' befreundet' : p.hearts ? '' : 'Ihr kennt euch noch nicht.'), ch);
 }
 function townHall() {
   const ch = [];
@@ -518,7 +529,7 @@ function ballStep(dt) {
 // ── Ziele: Was kann ich in diesem Alter tun? ────────────────────────
 function goals() {
   const c = S.pc, door = id => place(id).door, R = ROOMS.eltern, L = [], g = (t, ok, at) => L.push({ t, ok: !!ok, at });
-  const person = () => npcs.filter(n => n.i !== S.partner && n.p.hearts < 10 && (!adult() || n.p.age >= 25 && Math.abs(n.p.age - age()) <= 10)).sort((a, b) => b.p.hearts - a.p.hearts || hyp(a.x - P.x, a.z - P.z) - hyp(b.x - P.x, b.z - P.z))[0];
+  const person = () => npcs.filter(n => n.i !== S.partner && n.p.hearts < 10 && (!adult() || !n.p.sib && n.p.age >= 25 && Math.abs(n.p.age - age()) <= 10)).sort((a, b) => b.p.hearts - a.p.hearts || hyp(a.x - P.x, a.z - P.z) - hyp(b.x - P.x, b.z - P.z))[0];
   if (S.phase === 0) { g('🧸 Teddy knuddeln', c.teddy, { x: R.x - 3.4, z: R.z + 0.6 }); g('🧱 Turm umwerfen', c.klotz, { x: R.x + 3.3, z: R.z - 2.5 }); g('👩 Zu Mama krabbeln', c.mama, { x: R.x + 4.6, z: R.z - 0.6 }); return L; }
   if (S.phase <= 2) g('📚 In die Schule gehen', c.school, door('schule'));
   if (S.phase === 1) { g(`⚽ Tore schießen (${Math.min(3, c.goals || 0)}/3)`, c.goals >= 3, ball); g('🤝 Einen Freund finden', c.friend, person()); }
@@ -554,7 +565,7 @@ function theEnd() {
   const a = 86 + Math.round((S.fit + S.happy) / 14), fr = S.people.filter(p => p.hearts >= 3).length;
   const score = Math.round(S.happy * 10 + S.smart * 5 + S.fit * 3 + fr * 60 + (S.married ? 250 : 0) + S.kids.length * 200 + S.houses.length * 150 + S.cars.length * 60 + S.goals * 10 + S.shifts * 20 + Math.sqrt(Math.max(0, S.money)));
   let best = 0; try { best = +localStorage.getItem(BEST) || 0; if (score > best) localStorage.setItem(BEST, score); localStorage.removeItem(SAVE); } catch (e) {}
-  const O = S, ch = O.kids.map(k => [`👶 Als ${esc(k.name)} weiterspielen<br><small>Du erbst ${euro(Math.max(0, O.money) / 4)}</small>`, () => { newLife(k.name, Math.max(0, LOOKS.findIndex(l => l.skin === k.skin && l.hair === k.hair)), Math.round(Math.max(0, O.money) / 4)); say(`👶 Hallo ${k.name}! Ein neues Leben beginnt.`, 4); }]);
+  const O = S, ch = O.kids.map(k => [`🧑 Als ${esc(k.name)} weiterspielen (${PHASES[heirPhase(k)].age} Jahre)<br><small>Du erbst ${euro(Math.max(0, O.money) / O.kids.length)}${O.houses.length ? ', Haus' : ''}${O.cars.length ? ' und Fahrzeuge' : ''}</small>`, () => { heirLife(k, O); say(`🧑 Du bist jetzt ${k.name}, ${age()} Jahre alt. ${O.name} wäre stolz auf dich!`, 5); }]);
   $('ui').hidden = true;
   ask('🕊️', `${esc(S.name)} wurde ${a} Jahre alt`, `Was für ein Leben!<br>⭐ <b>${score.toLocaleString('de-DE')} Punkte</b>${score > best ? ' 🏆 Neuer Rekord!' : ''}`, [...ch, ['🌍 Neues Leben', showStart]], `<div style="text-align:left;font-weight:600;font-size:0.9rem;line-height:1.55;margin-bottom:10px">${S.log.map(esc).join('<br>')}${S.log.length ? '<br>' : ''}🤝 Freunde: ${fr} · ⚽ ${S.goals} Tore · 💶 ${euro(S.money)}</div>`);
   state = 'end';
@@ -653,7 +664,7 @@ function render(dt) {
     if (ride) { const seat = ride.id === 'rad' ? [0.28, -0.25] : [-0.4, -0.45]; carDraw(ride, P.x, P.z, P.yaw, ride.st, true); human(me, P.x + Math.sin(P.yaw) * seat[1], seat[0], P.z + Math.cos(P.yaw) * seat[1], P.yaw, ride.id === 'rad' ? P.ph * 1.5 : 0, ride.id === 'rad' && P.mv); sh.push([P.x, P.z, ride.id === 'rad' ? 0.8 : 1.9]); }
     else { human(me, P.x, P.y, P.z, P.yaw, P.ph, P.mv); sh.push([P.x, P.z, 0.45 * sizeOf(age())]); }
     if (!(ride && ride.id !== 'rad')) for (const f of follow) if (f && f.p) { human(f.p, f.x, 0, f.z, f.yaw, f.ph, f.mv); sh.push([f.x, f.z, 0.4 * sizeOf(f.p.age)]); }
-    if (inR === 'eltern') { const R = ROOMS.eltern, o = age(); if (o < 60) { const mom = { age: Math.min(80, 28 + o), skin: S.skin, hair: '#5a3620', shirt: '#e84393', pants: '#2b3a67', long: true, wave: S.phase === 0 && !S.pc.mama }, dad = { age: Math.min(80, 31 + o), skin: S.skin, hair: S.hair, shirt: '#2e9e48', pants: '#3b3b40' }; human(mom, R.x + 5.4, 0, R.z - 0.6, Math.atan2(P.x - R.x - 5.4, P.z - R.z + 0.6), 0, false); human(dad, R.x + 2.4, 0, R.z + 3.4, Math.atan2(P.x - R.x - 2.4, P.z - R.z - 3.4), 0, false); }
+    if (inR === 'eltern') { const R = ROOMS.eltern, o = age(); if (o < 60 && !S.heir) { const mom = { age: Math.min(80, 28 + o), skin: S.skin, hair: '#5a3620', shirt: '#e84393', pants: '#2b3a67', long: true, wave: S.phase === 0 && !S.pc.mama }, dad = { age: Math.min(80, 31 + o), skin: S.skin, hair: S.hair, shirt: '#2e9e48', pants: '#3b3b40' }; human(mom, R.x + 5.4, 0, R.z - 0.6, Math.atan2(P.x - R.x - 5.4, P.z - R.z + 0.6), 0, false); human(dad, R.x + 2.4, 0, R.z + 3.4, Math.atan2(P.x - R.x - 2.4, P.z - R.z - 3.4), 0, false); }
       if (S.phase < 2) { const x = R.x - 3.4, z = R.z + 0.6, c = '#b07a48'; draw('sph', chain(T(x, 0.3, z), Sc(0.24, 0.28, 0.2)), c); draw('sph', chain(T(x, 0.68, z), Sc(0.2)), c); for (const d of [-1, 1]) { draw('sph', chain(T(x + 0.15 * d, 0.85, z), Sc(0.08)), c); draw('sph', chain(T(x + 0.24 * d, 0.35, z + 0.06), Sc(0.09, 0.15, 0.09)), c); draw('sph', chain(T(x + 0.14 * d, 0.1, z + 0.16), Sc(0.1, 0.1, 0.16)), c); draw('sph', chain(T(x + 0.07 * d, 0.72, z + 0.18), Sc(0.03)), '#111111'); } } }
     if (S.park && !inR) { carDraw(CARS.find(c => c.id === S.park.id), S.park.x, S.park.z, S.park.yaw, 0, true); sh.push([S.park.x, S.park.z, S.park.id === 'rad' ? 0.8 : 1.9]); }
     if (!inR) {
