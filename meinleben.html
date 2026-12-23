@@ -7,594 +7,710 @@
 <title>Mein Leben</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; }
-  body {
-    font-family: system-ui, -apple-system, sans-serif; color: #2b2140; overflow: hidden;
-    background: linear-gradient(160deg, #ffe29f, #ffa99f 50%, #c59bff); user-select: none; -webkit-user-select: none;
-  }
-  button { font: inherit; cursor: pointer; border: none; }
-  .app { display: flex; flex-direction: column; height: 100%; max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 8px); gap: 8px; }
-  #home { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 8px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
-    font-size: 22px; text-decoration: none; background: rgba(255,255,255,0.6); border-radius: 12px; z-index: 5; }
-  .card { background: rgba(255,255,255,0.88); border-radius: 18px; box-shadow: 0 6px 18px rgba(80, 40, 120, 0.18); }
-  /* Kopf mit Figur und Werten */
-  .head { display: flex; gap: 12px; align-items: center; padding: 10px 12px 10px 54px; }
-  .avatar { font-size: 3.2rem; line-height: 1; filter: drop-shadow(0 4px 4px rgba(0,0,0,0.2)); }
-  .who { flex: 1; min-width: 0; }
-  .who .name { font-weight: 900; font-size: 1.15rem; line-height: 1.15; overflow-wrap: anywhere; }
-  .who .sub { font-size: 0.85rem; opacity: 0.8; font-weight: 700; }
-  .money { font-weight: 900; font-size: 1.15rem; color: #1b7a3a; white-space: nowrap; }
-  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 10px 12px; }
-  .stat { font-size: 0.8rem; font-weight: 800; }
-  .bar { height: 10px; background: #eee3f7; border-radius: 99px; overflow: hidden; margin-top: 2px; }
-  .bar i { display: block; height: 100%; border-radius: 99px; transition: width 0.4s; }
-  /* Tagebuch */
-  .log { flex: 1; overflow-y: auto; padding: 10px 12px; -webkit-overflow-scrolling: touch; user-select: text; -webkit-user-select: text; }
-  .year { font-weight: 900; color: #7a3fd0; margin: 10px 0 4px; font-size: 0.95rem; }
-  .year:first-child { margin-top: 0; }
-  .entry { font-size: 0.95rem; line-height: 1.35; padding: 3px 0 3px 4px; }
-  .entry.good { color: #157a3a; } .entry.bad { color: #c0392b; } .entry.big { font-weight: 900; }
-  /* Knöpfe unten */
-  .nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; align-items: end; }
-  .nav button { background: rgba(255,255,255,0.9); border-radius: 14px; padding: 8px 2px 6px; font-size: 0.72rem; font-weight: 800; color: #4a2f7a; box-shadow: 0 4px 10px rgba(80,40,120,0.15); }
-  .nav button b { display: block; font-size: 1.5rem; line-height: 1.1; }
-  .nav button.age { background: linear-gradient(160deg, #2ecc71, #1b9e55); color: #fff; font-size: 0.85rem; padding: 12px 2px 8px; }
-  .nav button.age b { font-size: 1.9rem; }
-  .nav button:active { transform: scale(0.95); }
-  /* Fenster */
-  .overlay { position: fixed; inset: 0; background: rgba(40, 20, 70, 0.5); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
-  .overlay[hidden] { display: none; }
-  .sheet { background: #fff; width: 100%; max-width: 720px; max-height: 86%; overflow-y: auto; border-radius: 22px 22px 0 0; padding: 16px 14px calc(env(safe-area-inset-bottom) + 16px); }
-  .sheet h2 { font-size: 1.3rem; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-  .sheet h3 { font-size: 0.95rem; color: #7a3fd0; margin: 12px 0 6px; }
-  .close { background: #eee3f7; border-radius: 10px; padding: 6px 12px; font-weight: 900; color: #4a2f7a; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #f7f1fc; margin-bottom: 6px; }
-  .row .ic { font-size: 1.7rem; width: 2.2rem; text-align: center; }
-  .row .tx { flex: 1; min-width: 0; font-size: 0.9rem; }
-  .row .tx b { display: block; font-size: 0.98rem; }
-  .row .tx small { opacity: 0.75; }
-  .act { background: #7a3fd0; color: #fff; border-radius: 10px; padding: 8px 10px; font-weight: 800; font-size: 0.85rem; white-space: nowrap; }
-  .act.green { background: #1b9e55; } .act.red { background: #d64545; }
-  .act:disabled { background: #cfc4dc; color: #fff; cursor: default; }
-  .mini { height: 6px; background: #e3d6f2; border-radius: 99px; overflow: hidden; margin-top: 3px; max-width: 160px; }
-  .mini i { display: block; height: 100%; background: #e84393; }
-  /* Ereignis-Karte */
-  .event { position: fixed; inset: 0; background: rgba(40, 20, 70, 0.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
-  .event[hidden] { display: none; }
-  .ecard { background: #fff; border-radius: 22px; padding: 22px 18px 18px; max-width: 420px; width: 100%; text-align: center; animation: pop 0.25s ease-out; }
-  @keyframes pop { from { transform: scale(0.8); opacity: 0; } }
-  .ecard .big { font-size: 3.6rem; }
-  .ecard p { font-size: 1.05rem; margin: 10px 0 16px; line-height: 1.4; font-weight: 600; }
-  .ecard .choices { display: flex; flex-direction: column; gap: 8px; }
-  .ecard .choices button { background: #7a3fd0; color: #fff; border-radius: 14px; padding: 12px; font-weight: 800; font-size: 1rem; }
-  .ecard .choices button:nth-child(2) { background: #e84393; }
-  .ecard .choices button:nth-child(3) { background: #1b9e55; }
-  /* Start */
-  .start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; padding: 16px;
-    background: linear-gradient(160deg, #ffe29f, #ffa99f 50%, #c59bff); }
-  .start[hidden] { display: none; }
-  .start .box { text-align: center; max-width: 440px; width: 100%; }
-  .start h1 { font-size: clamp(2.4rem, 11vw, 4rem); font-weight: 900; color: #fff; text-shadow: 0 4px 0 #7a3fd0, 0 8px 20px rgba(80,40,120,0.4); }
-  .start .tag { font-weight: 800; color: #4a2f7a; margin: 6px 0 16px; }
-  .start input { width: 100%; font: 900 1.2rem system-ui; text-align: center; padding: 12px; border-radius: 14px; border: 3px solid #7a3fd0; outline: none; color: #4a2f7a; }
-  .looks { display: flex; justify-content: center; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
-  .looks { gap: 6px; }
-  .looks button { font-size: 1.9rem; background: rgba(255,255,255,0.6); border-radius: 14px; padding: 4px 8px; border: 3px solid transparent; }
-  .looks button.on { border-color: #7a3fd0; background: #fff; }
-  .speeds { display: flex; gap: 6px; margin-bottom: 10px; }
-  .speeds button { flex: 1; background: rgba(255,255,255,0.6); color: #4a2f7a; font-weight: 800; border-radius: 14px; padding: 8px 4px; border: 3px solid transparent; }
-  .speeds button.on { border-color: #7a3fd0; background: #fff; }
-  .speeds small { display: block; font-weight: 600; font-size: 0.7rem; opacity: 0.8; }
-  .startbtn { width: 100%; background: linear-gradient(160deg, #2ecc71, #1b9e55); color: #fff; font-weight: 900; font-size: 1.3rem; padding: 14px; border-radius: 16px; margin-top: 6px; box-shadow: 0 6px 14px rgba(27,158,85,0.4); }
-  .contbtn { width: 100%; background: #7a3fd0; color: #fff; font-weight: 900; font-size: 1.1rem; padding: 12px; border-radius: 16px; margin-top: 10px; }
-  .best { margin-top: 14px; font-weight: 700; color: #4a2f7a; font-size: 0.9rem; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #a9dcf7; touch-action: none; user-select: none; -webkit-user-select: none; font-family: system-ui, sans-serif; color: #33235a; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { pointer-events: none; }
+  button { font: inherit; border: 0; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
+  .hud { position: fixed; z-index: 3; }
+  #home { top: calc(env(safe-area-inset-top) + 8px); left: calc(env(safe-area-inset-left) + 8px); width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; font-size: 22px; text-decoration: none; background: rgba(255,255,255,0.88); border-radius: 13px; }
+  #top { top: calc(env(safe-area-inset-top) + 8px); left: calc(env(safe-area-inset-left) + 58px); background: rgba(255,255,255,0.9); border-radius: 14px; padding: 6px 12px; width: 250px; font-weight: 800; font-size: 14px; pointer-events: none; }
+  #top .r { display: flex; justify-content: space-between; }
+  .bar { height: 8px; background: #e6def5; border-radius: 5px; overflow: hidden; margin: 4px 0; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff9f43, #e84393); }
+  #stats { font-size: 13px; }
+  #goals { top: calc(env(safe-area-inset-top) + 92px); left: calc(env(safe-area-inset-left) + 8px); background: rgba(255,255,255,0.82); border-radius: 14px; padding: 7px 12px; font-size: 13px; font-weight: 700; line-height: 1.55; max-width: 260px; pointer-events: none; }
+  #goals .ok { opacity: 0.55; text-decoration: line-through; }
+  #skip { top: calc(env(safe-area-inset-top) + 142px); right: calc(env(safe-area-inset-right) + 8px); width: 124px; background: rgba(255,255,255,0.9); border-radius: 12px; padding: 7px 4px; font-size: 12px; font-weight: 800; }
+  #act { left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 20px); background: #7a3fd0; color: #fff; font-weight: 900; font-size: 17px; border-radius: 18px; padding: 13px 20px; box-shadow: 0 6px 18px rgba(60,20,120,0.4); max-width: 46vw; }
+  #act i { display: block; height: 5px; background: #ffd34d; border-radius: 3px; width: 0; }
+  #jump { right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 22px); width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,0.7); font-size: 28px; }
+  #msg { left: 50%; top: 27%; transform: translateX(-50%); background: rgba(51,35,90,0.88); color: #fff; font-weight: 800; border-radius: 16px; padding: 10px 18px; text-align: center; max-width: 88vw; pointer-events: none; transition: opacity 0.3s; }
+  #modal { position: fixed; inset: 0; z-index: 10; background: rgba(40,20,70,0.5); display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .card { background: #fff; border-radius: 22px; padding: 18px; width: 100%; max-width: 440px; max-height: 94vh; overflow-y: auto; touch-action: pan-y; text-align: center; }
+  .card .big { font-size: 3rem; line-height: 1.15; }
+  .card h2 { font-size: 1.4rem; margin: 4px 0; }
+  .card p { font-weight: 600; margin: 6px 0 12px; line-height: 1.4; }
+  .card .c { display: flex; flex-direction: column; gap: 8px; }
+  .card .c button { background: #7a3fd0; color: #fff; border-radius: 14px; padding: 11px; font-weight: 800; }
+  .card .c button:nth-child(even) { background: #e84393; }
+  .card .c button:disabled { background: #cfc8dd; cursor: default; }
+  .card .c button.x { background: #8b86a0; }
+  .card small { font-weight: 600; opacity: 0.9; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+  .grid button { font-size: 1.8rem; background: #eee6fb; border-radius: 12px; padding: 8px 0; }
+  .card input { width: 100%; font: 800 1.1rem system-ui; text-align: center; padding: 10px; border-radius: 14px; border: 3px solid #7a3fd0; outline: none; margin-bottom: 8px; user-select: text; -webkit-user-select: text; }
+  .looks { display: flex; justify-content: center; gap: 8px; margin: 4px 0 10px; }
+  .looks button { width: 46px; height: 46px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 2px #ddd; }
+  .looks button.on { box-shadow: 0 0 0 4px #7a3fd0; }
+  @media (max-width: 430px) { #top { width: 186px !important; padding: 6px 9px !important; font-size: 12px !important; } #stats { font-size: 11px; } }
+  @media (max-width: 700px) { #top { width: 215px; font-size: 13px; } #goals { font-size: 12px; max-width: 200px; } #msg { font-size: 14px; width: max-content; } #act { font-size: 15px; } }
 </style>
 </head>
 <body>
-<a id="home" href="index.html" aria-label="Zur Spielauswahl">🏠</a>
-<div class="app">
-  <div class="card head">
-    <div class="avatar" id="avatar">👶</div>
-    <div class="who"><div class="name" id="pname"></div><div class="sub" id="psub"></div></div>
-    <div class="money" id="pmoney"></div>
-  </div>
-  <div class="card stats" id="stats"></div>
-  <div class="card log" id="log"></div>
-  <div class="nav">
-    <button data-p="job"><b>💼</b>Schule &amp; Job</button>
-    <button data-p="stuff"><b>🏠</b>Besitz</button>
-    <button class="age" id="ageBtn"><b>🎂</b>+1 Jahr</button>
-    <button data-p="people"><b>❤️</b>Leute</button>
-    <button data-p="fun"><b>🎯</b>Machen</button>
-  </div>
+<canvas id="gl"></canvas><canvas id="ov"></canvas>
+<a id="home" class="hud" href="index.html" aria-label="Zur Spielauswahl">🏠</a>
+<div id="ui" hidden>
+  <div id="top" class="hud"><div class="r"><span id="age"></span><span id="cash"></span></div><div class="bar"><i id="bday"></i></div><div class="r" id="stats"></div></div>
+  <div id="goals" class="hud"></div>
+  <button id="skip" class="hud">⏩ Geburtstag jetzt</button>
+  <button id="act" class="hud" hidden></button>
+  <button id="jump" class="hud">⤒</button>
 </div>
-<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet"></div></div>
-<div class="event" id="event" hidden><div class="ecard" id="ecard"></div></div>
-<div class="start" id="start">
-  <div class="box">
-    <h1>Mein Leben</h1>
-    <div class="tag">Vom Baby bis ins hohe Alter: Wie wird dein Leben?</div>
-    <input id="nameIn" maxlength="16" placeholder="✏️ Wie heißt du?" autocomplete="off" spellcheck="false">
-    <div class="looks" id="looks"></div>
-    <div class="speeds" id="speeds"></div>
-    <button class="startbtn" id="startBtn">👶 Leben starten</button>
-    <button class="contbtn" id="contBtn" hidden></button>
-    <div class="best" id="bestTxt"></div>
-  </div>
-</div>
+<div id="msg" class="hud" style="opacity:0"></div>
+<div id="modal"><div class="card" id="card"></div></div>
 <script>
 // ── Hilfen ──────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
-const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-const pick = a => a[Math.floor(Math.random() * a.length)];
-const chance = p => Math.random() < p;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const euro = n => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('de-DE') + ' €';
-const SAVE_KEY = 'meinleben', BEST_KEY = 'meinleben-best';
-const NAMES = ['Mia', 'Ben', 'Emma', 'Paul', 'Lina', 'Finn', 'Ella', 'Leon', 'Clara', 'Noah', 'Lea', 'Luis', 'Marie', 'Elias', 'Sophie', 'Felix', 'Hanna',
-  'Jonas', 'Lotta', 'Tim', 'Ida', 'Max', 'Nele', 'Anton', 'Frieda', 'Karl', 'Greta', 'Oskar', 'Zoe', 'Moritz', 'Amelie', 'Theo', 'Luna', 'Henry'];
-const SURNAMES = ['Müller', 'Schmidt', 'Fischer', 'Weber', 'Wagner', 'Becker', 'Hoffmann', 'Koch', 'Richter', 'Klein', 'Wolf', 'Neumann', 'Braun', 'Krüger'];
-const CITIES = ['Köln', 'Hamburg', 'München', 'Berlin', 'Bonn', 'Leipzig', 'Bremen', 'Dresden', 'Stuttgart', 'Kiel'];
-// Aussehen: Gesicht als Kind, Erwachsener und im Alter
-const LOOKS = [['🧒', '🧑', '🧓'], ['👦', '👨', '👴'], ['👧', '👩', '👵'], ['🧒🏽', '🧑🏽', '🧓🏽'], ['👦🏾', '👨🏾', '👴🏾'], ['👧🏻', '👩🏻', '👵🏻']];
+const rnd = (a, b) => a + Math.random() * (b - a), ri = (a, b) => Math.floor(rnd(a, b + 1)), pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), hyp = Math.hypot, PI = Math.PI;
+const angDiff = (a, b) => { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return d; };
+const euro = n => Math.round(n).toLocaleString('de-DE') + ' €';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const touchUI = matchMedia('(pointer: coarse)').matches;
+let ac = null;
+function tone(f, d, type = 'sine', v = 0.06, slide = 0, at = 0) {
+  try {
+    ac = ac || new AudioContext(); if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+  } catch (e) {}
+}
+const good = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.07, 0, i * 0.1)), bad = () => tone(200, 0.3, 'triangle', 0.08, -90), blip = () => tone(700, 0.07, 'triangle', 0.05);
+const birthdaySong = () => [[392, 0], [392, 0.25], [440, 0.45], [392, 0.85], [523, 1.25], [494, 1.65], [392, 2.4], [392, 2.65], [440, 2.85], [392, 3.25], [587, 3.65], [523, 4.05]].forEach(([f, t]) => tone(f, 0.4, 'triangle', 0.07, 0, t));
 
-// ── Sachen zum Kaufen, Berufe, Haustiere ────────────────────────────
-const HOUSES = [
-  { id: 'zelt', name: 'Zelt im Garten', icon: '⛺', price: 400, happy: 2 },
-  { id: 'wohnung', name: 'Kleine Wohnung', icon: '🏢', price: 90000, happy: 6 },
-  { id: 'haus', name: 'Haus mit Garten', icon: '🏡', price: 320000, happy: 10 },
-  { id: 'villa', name: 'Villa mit Pool', icon: '🏖️', price: 1400000, happy: 16 },
-  { id: 'schloss', name: 'Schloss', icon: '🏰', price: 9000000, happy: 25 },
+// ── Lebensphasen ────────────────────────────────────────────────────
+// Alle 3 Minuten ist Geburtstag, dann vergehen gleich mehrere Jahre. Nur die Babyzeit ist kürzer.
+const PHASES = [
+  { age: 1, time: 60, name: 'Baby', news: 'Du bist gerade auf die Welt gekommen! Krabbel durchs Zimmer.' },
+  { age: 8, time: 180, name: 'Kind', news: 'Du kannst laufen und allein nach draußen! Geh in die Schule, spiel Fußball und finde Freunde.' },
+  { age: 16, time: 180, name: 'Teenager', news: 'Im Rathaus bekommst du deinen ersten Job. Im Autohaus gibt es ein Fahrrad.' },
+  { age: 25, time: 180, name: 'Erwachsen', news: 'Du darfst Auto fahren, ein Haus kaufen und dich verlieben!' },
+  { age: 35, time: 180, name: 'Erwachsen', news: 'Wie wäre es mit einer Hochzeit und einer eigenen Familie?' },
+  { age: 45, time: 180, name: 'Erwachsen', news: 'Mitten im Leben! Spar für ein größeres Haus oder einen Sportwagen.' },
+  { age: 55, time: 180, name: 'Erwachsen', news: 'Bleib fit und verbring Zeit mit deiner Familie.' },
+  { age: 68, time: 180, name: 'In Rente', news: 'Du musst nicht mehr arbeiten und bekommst Rente. Genieß es!' },
+  { age: 80, time: 180, name: 'In Rente', news: 'Du bist jetzt 80! Besuch deine Freunde und erfüll dir deine letzten Wünsche.' },
 ];
-const CARS = [
-  { id: 'rad', name: 'Fahrrad', icon: '🚲', price: 300, age: 6 },
-  { id: 'roller', name: 'Motorroller', icon: '🛵', price: 2500, age: 16 },
-  { id: 'klein', name: 'Kleinwagen', icon: '🚗', price: 14000, age: 18, license: true },
-  { id: 'familie', name: 'Familien-Van', icon: '🚐', price: 35000, age: 18, license: true },
-  { id: 'sport', name: 'Sportwagen', icon: '🏎️', price: 150000, age: 18, license: true },
-  { id: 'super', name: 'Supersportwagen', icon: '🏁', price: 1200000, age: 18, license: true },
-  { id: 'heli', name: 'Hubschrauber', icon: '🚁', price: 4000000, age: 21, license: true },
+const NAMES = ['Mia', 'Ben', 'Emma', 'Paul', 'Lina', 'Finn', 'Ella', 'Leon', 'Clara', 'Noah', 'Lea', 'Luis', 'Marie', 'Elias', 'Sophie', 'Felix', 'Hanna', 'Max', 'Ida', 'Theo', 'Nele', 'Tom', 'Amelie', 'Anton', 'Greta', 'Oskar', 'Romy', 'Karl', 'Jule', 'Emil'];
+const LOOKS = [{ skin: '#f3c9a5', hair: '#6b4423' }, { skin: '#f6d5b8', hair: '#e2b84f' }, { skin: '#e0ac82', hair: '#2a1b10' }, { skin: '#c68642', hair: '#1d1410' }, { skin: '#8d5524', hair: '#17100c' }, { skin: '#f3c9a5', hair: '#b5502a' }];
+const SHIRTS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22', '#1abc9c', '#ec7fb0', '#ffffff'], PANTS = ['#2b3a67', '#3b3b40', '#6b4a22', '#4d6a8a', '#7a3030'];
+
+// ── Matrizen und Grundkörper ────────────────────────────────────────
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; };
+const T = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+const Sc = (x, y = x, z = x) => new Float32Array([x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1]);
+const RY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
+const RX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
+const RZ = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
+const chain = (...m) => m.reduce(mul);
+function persp(f, as, n, fa) { const t = 1 / Math.tan(f / 2); return new Float32Array([t / as, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]); }
+function lookAt(e, t) {
+  let zx = e[0] - t[0], zy = e[1] - t[1], zz = e[2] - t[2], l = hyp(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  l = hyp(zz, zx) || 1; const xx = zz / l, xz = -zx / l, yx = zy * xz, yy = zz * xx - zx * xz, yz = -zy * xx;
+  return new Float32Array([xx, yx, zx, 0, 0, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1]);
+}
+const COLS = {}, col = c => typeof c !== 'string' ? c : COLS[c] || (COLS[c] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255));
+// Körper als Liste von Ecken: Ort und Normale
+const CUBE = (() => { const o = []; for (const [n, u, v] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) o.push([0, 1, 2].map(i => (n[i] + u[i] * a + v[i] * b) / 2).concat(n)); return o; })();
+const ball3 = (N, M) => { const o = [], p = (i, j) => { const a = i / N * 2 * PI, b = j / M * PI, v = [Math.sin(b) * Math.sin(a), Math.cos(b), Math.sin(b) * Math.cos(a)]; return v.concat(v); }; for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) o.push(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i, j), p(i + 1, j + 1), p(i + 1, j)); return o; };
+// Bäume und Büsche gibt es hundertfach, darum haben sie weniger Ecken als Köpfe
+const SPHERE = ball3(14, 10), BUSH = ball3(9, 6);
+const lathe = (r0, r1) => { const o = [], N = 14; for (let i = 0; i < N; i++) { const a = i / N * 2 * PI, b = (i + 1) / N * 2 * PI, P = (w, r, y) => [Math.sin(w) * r, y, Math.cos(w) * r, Math.sin(w), (r0 - r1) * 0.8, Math.cos(w)]; o.push(P(a, r0, -0.5), P(b, r0, -0.5), P(b, r1, 0.5), P(a, r0, -0.5), P(b, r1, 0.5), P(a, r1, 0.5)); for (const [r, y] of [[r0, -0.5], [r1, 0.5]]) if (r) o.push([0, y, 0, 0, y * 2, 0], [Math.sin(a) * r, y, Math.cos(a) * r, 0, y * 2, 0], [Math.sin(b) * r, y, Math.cos(b) * r, 0, y * 2, 0]); } return o; };
+const CYL = lathe(1, 1), CONE = lathe(1, 0);
+const ROOF = (() => { const o = [], s = 0.707, q = (p, n) => { for (const i of [0, 1, 2, 0, 2, 3]) if (p[i]) o.push(p[i].concat(n)); }; q([[-0.5, 0, 0.5], [0.5, 0, 0.5], [0.5, 1, 0], [-0.5, 1, 0]], [0, s, s]); q([[0.5, 0, -0.5], [-0.5, 0, -0.5], [-0.5, 1, 0], [0.5, 1, 0]], [0, s, -s]); o.push([0.5, 0, 0.5, 1, 0, 0], [0.5, 0, -0.5, 1, 0, 0], [0.5, 1, 0, 1, 0, 0], [-0.5, 0, -0.5, -1, 0, 0], [-0.5, 0, 0.5, -1, 0, 0], [-0.5, 1, 0, -1, 0, 0]); return o; })();
+
+// ── Die Stadt ───────────────────────────────────────────────────────
+// 3 × 3 Blöcke mit Straßen dazwischen. Türen zeigen nach Norden (-1) oder Süden (+1).
+const ST = [], SIGNS = [], WALLS = [], SPOTS = [];
+function put(mesh, x, y, z, w, h, d, c, ry = 0, rx = 0) {
+  const k = col(c), a = Math.cos(ry), b = Math.sin(ry), e = Math.cos(rx), f = Math.sin(rx);
+  for (const p of mesh) { const X = p[0] * w, Y0 = p[1] * h, Z0 = p[2] * d, Y = Y0 * e - Z0 * f, Z = Y0 * f + Z0 * e, ny = p[4] * e - p[5] * f, nz = p[4] * f + p[5] * e; ST.push(x + X * a + Z * b, y + Y, z - X * b + Z * a, p[3] * a + nz * b, ny, -p[3] * b + nz * a, k[0], k[1], k[2]); }
+}
+const box = (x, y, z, w, h, d, c, ry) => put(CUBE, x, y + h / 2, z, w, h, d, c, ry);
+const wall = (x, z, w, d) => WALLS.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
+const PLACES = [
+  { id: 'eltern', name: 'Elternhaus', icon: '🏡', x: -58, z: -58, w: 11, d: 9, h: 5, dir: -1, c: '#f7dfb0', roof: '#c0453a' },
+  { id: 'schule', name: 'Schule', icon: '🏫', x: 0, z: -57, w: 28, d: 11, h: 8, dir: -1, c: '#e8a15c', flat: '#8d5a34' },
+  { id: 'huette', name: 'Kleines Haus', icon: '🏠', x: -58, z: -9, w: 8, d: 7, h: 4, dir: -1, c: '#cfe8c3', roof: '#6a4a34', price: 20000, joy: 8 },
+  { id: 'reihe', name: 'Familienhaus', icon: '🏡', x: -38, z: -9, w: 11, d: 9, h: 6, dir: -1, c: '#bfdcf5', roof: '#3b5f9a', price: 80000, joy: 14 },
+  { id: 'villa', name: 'Villa mit Pool', icon: '🏘️', x: -56, z: 57, w: 15, d: 10, h: 8, dir: 1, c: '#ffffff', flat: '#d9c7a0', price: 250000, joy: 20 },
+  { id: 'schloss', name: 'Schloss', icon: '🏰', x: -37, z: 38, w: 14, d: 11, h: 11, dir: -1, c: '#e6d3ee', flat: '#9b7fc0', price: 600000, joy: 30 },
+  { id: 'klinik', name: 'Krankenhaus', icon: '🏥', x: 39, z: -9, w: 15, d: 10, h: 12, dir: -1, c: '#f5f8fb', flat: '#d6464a' },
+  { id: 'buero', name: 'Computer-Firma', icon: '💻', x: 57, z: -9, w: 11, d: 10, h: 20, dir: -1, c: '#9cc4e4', flat: '#4d6f92' },
+  { id: 'pizza', name: 'Pizzeria', icon: '🍕', x: -11, z: 38, w: 12, d: 9, h: 5, dir: -1, c: '#f7e3c0', flat: '#2e9e48' },
+  { id: 'rathaus', name: 'Rathaus', icon: '🏛️', x: 5, z: 57, w: 20, d: 11, h: 9, dir: 1, c: '#f1e6cf', roof: '#7b8794' },
+  { id: 'feuer', name: 'Feuerwehr', icon: '🚒', x: 38, z: 38, w: 14, d: 10, h: 6, dir: -1, c: '#d3423a', flat: '#f2f2f2' },
+  { id: 'polizei', name: 'Polizei', icon: '🚓', x: 57, z: 38, w: 12, d: 10, h: 7, dir: -1, c: '#dfe7f1', flat: '#1f4fd1' },
+  { id: 'autohaus', name: 'Autohaus', icon: '🚗', x: 48, z: 57, w: 22, d: 10, h: 5, dir: 1, c: '#bfe6f2', flat: '#f28c28' },
+  { id: 'n1', x: -38, z: -58, w: 10, d: 9, h: 5, dir: -1, c: '#f3c6c6', roof: '#7a4a3a' }, { id: 'n2', x: -58, z: -38, w: 10, d: 9, h: 5, dir: 1, c: '#d8ceF0', roof: '#5b4b8a' },
+  { id: 'n3', x: -38, z: -38, w: 10, d: 9, h: 6, dir: 1, c: '#fbe9a8', roof: '#a8632c' }, { id: 'n4', x: -58, z: 10, w: 10, d: 9, h: 5, dir: 1, c: '#f8d2a8', roof: '#8a3b3b' },
+  { id: 'n5', x: -38, z: 10, w: 10, d: 9, h: 5, dir: 1, c: '#cdeee4', roof: '#3f7a6a' }, { id: 'n6', x: 48, z: 10, w: 26, d: 9, h: 9, dir: 1, c: '#e9d8c4', flat: '#a4754f' },
 ];
-const PETS = [
-  { kind: 'Hamster', icon: '🐹', price: 40, life: 3 }, { kind: 'Katze', icon: '🐱', price: 300, life: 16 },
-  { kind: 'Hund', icon: '🐶', price: 600, life: 13 }, { kind: 'Papagei', icon: '🦜', price: 1200, life: 40 }, { kind: 'Pferd', icon: '🐴', price: 9000, life: 28 },
-];
-// edu: 1 Schulabschluss, 2 Ausbildung, 3 Abitur, 4 Studium
+const place = id => PLACES.find(p => p.id === id);
+PLACES.forEach(p => { p.door = { x: p.x, z: p.z + p.dir * (p.d / 2 + 1.8) }; });
+const FIELD = { x: 48, z: -48, w: 34, d: 24 }, POND = { x: 7, z: -5, r: 5.5 };
+const TREES = [];
+function tree(x, z, s = 1) {
+  if (WALLS.some(w => x > w[0] - 2 && x < w[2] + 2 && z > w[1] - 2 && z < w[3] + 2)) return;
+  put(CYL, x, 1.2 * s, z, 0.28 * s, 2.6 * s, 0.28 * s, '#7a5533'); const g = pick(['#5fae4b', '#4f9d45', '#76bd58']);
+  put(BUSH, x, 3.6 * s, z, 1.7 * s, 1.6 * s, 1.7 * s, g); put(BUSH, x + 0.8 * s, 3 * s, z + 0.5 * s, 1.1 * s, 1 * s, 1.1 * s, g); put(BUSH, x - 0.8 * s, 3.1 * s, z - 0.4 * s, 1.2 * s, 1.1 * s, 1.2 * s, g);
+  wall(x, z, 0.8, 0.8); TREES.push([x, z]);
+}
+function buildTown() {
+  box(0, -0.5, 0, 420, 0.4, 420, '#8fcf6a');
+  for (const k of [-72, -24, 24, 72]) { box(k, -0.1, 0, 8, 0.12, 152, '#5b5f68'); box(0, -0.1, k, 152, 0.121, 8, '#5b5f68'); }
+  for (const k of [-72, -24, 24, 72]) for (let i = -70; i <= 70; i += 5) { if ([-72, -24, 24, 72].some(q => Math.abs(q - i) < 6)) continue; box(k, 0.03, i, 0.25, 0.02, 2.2, '#f5f5f0'); box(i, 0.031, k, 2.2, 0.02, 0.25, '#f5f5f0'); }
+  for (const bx of [-48, 0, 48]) for (const bz of [-48, 0, 48]) { box(bx, -0.1, bz, 40, 0.2, 40, '#d6d0c4'); box(bx, -0.08, bz, 35, 0.2, 35, '#93d06f'); }
+  // Zebrastreifen
+  for (const k of [-24, 24]) for (const m of [-24, 24]) for (let i = -3; i <= 3; i += 1.2) { box(k + i, 0.04, m - 5.5, 0.6, 0.02, 2, '#ffffff'); box(k - 5.5, 0.04, m + i, 2, 0.02, 0.6, '#ffffff'); }
+  let row = 0;
+  for (const p of PLACES) {
+    const { x, z, w, d, h, dir } = p, f = z + dir * d / 2;
+    box(x, 0.1, z, w, h, d, p.c); wall(x, z, w, d); box(x, 0.1, z, w + 0.3, 0.5, d + 0.3, '#a39a8c');
+    if (p.roof) { put(ROOF, x, h + 0.1, z, w + 1.4, Math.min(4, d * 0.4), d + 1.4, p.roof); box(x + w * 0.28, h + 0.5, z - dir * 1.5, 0.9, 3.4, 0.9, '#a5533f'); }
+    else { box(x, h + 0.1, z, w + 0.6, 0.6, d + 0.6, p.flat); }
+    // Weg, Tür und Fenster
+    box(x, 0.02, f + dir * 3, 3, 0.12, 6.2, '#cbbfa8'); box(x, 0.1, f, 1.9, 2.8, 0.25, '#7a4a2a'); box(x, 0.1, f + dir * 0.05, 1.5, 2.5, 0.25, p.price ? '#c9862b' : '#9a5f36'); put(BUSH, x + 0.5, 1.4, f + dir * 0.2, 0.09, 0.09, 0.09, '#ffe08a');
+    for (let fy = 1.4; fy < h - 1.4; fy += 3.1) for (let q = -w / 2 + 1.6; q <= w / 2 - 1.5; q += 2.7) for (const s of [dir, -dir]) {
+      if (s === dir && Math.abs(q) < 2 && fy < 3) continue;
+      if (s === dir && p.name && !p.price && p.id !== 'eltern' && fy < 5 && fy > 2.9 && Math.abs(q) < 5) continue;
+      box(x + q, fy, z + s * d / 2, 1.5, 1.6, 0.12, '#ffffff'); box(x + q, fy + 0.13, z + s * d / 2 + s * 0.02, 1.24, 1.34, 0.12, '#8ecbea');
+    }
+    if (p.name) { p.row = row; SIGNS.push({ x, y: p.price || p.id === 'eltern' ? 3.7 : 4.2, z: f + dir * 0.35, w: Math.min(w - 0.4, 8.4), dir, row: row++, txt: p.icon + ' ' + p.name }); }
+    // kleiner Garten vor den Häusern
+    if (p.price || p.id[0] === 'n' || p.id === 'eltern') for (const s of [-1, 1]) for (let q = 2.4; q < w / 2; q += 1.1) { put(BUSH, x + s * q, 0.4, f + dir * 0.9, 0.55, 0.5, 0.45, '#57a548'); put(BUSH, x + s * q + 0.2, 0.85, f + dir * 1.1, 0.13, 0.13, 0.13, pick(['#ff6b8a', '#ffd34d', '#ffffff', '#b57bff'])); }
+  }
+  // Besonderes an einzelnen Häusern
+  const K = place('klinik'); box(K.x, 8, K.z - 5.1, 3, 1, 0.2, '#d6464a'); box(K.x, 7, K.z - 5.1, 1, 3, 0.2, '#d6464a');
+  const S = place('schloss'); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = S.x + a * S.w / 2, z = S.z + b * S.d / 2; put(CYL, x, 7, z, 1.7, 14, 1.7, '#dcc4e8'); put(CONE, x, 16, z, 2.2, 4, 2.2, '#7a4fb0'); put(CYL, x, 18.5, z, 0.06, 1.6, 0.06, '#ffffff'); box(x + 0.6, 18.6, z, 1.1, 0.6, 0.05, '#ffd34d'); wall(x, z, 3.2, 3.2); }
+  const V = place('villa'); box(V.x, 0.05, V.z - 11, 11, 0.12, 6, '#efe6d2'); box(V.x, 0.08, V.z - 11, 9, 0.12, 4, '#4fc3ee');
+  const R = place('rathaus'); for (let i = -3; i <= 3; i += 2) put(CYL, R.x + i * 1.6, 4.2, R.z + 7, 0.4, 8, 0.4, '#fff7e6'); box(R.x, 8.2, R.z + 6.4, 12, 0.8, 2.6, '#fff7e6'); box(R.x, 9, R.z, 4, 6, 4, '#f1e6cf'); put(CONE, R.x, 17, R.z, 3, 4, 3, '#7b8794');
+  const F = place('feuer'); for (const q of [-4.6, 4.6]) { box(F.x + q, 0.1, F.z - 5, 3.6, 3.8, 0.2, '#f2f2f2'); for (let y = 0.8; y < 3.8; y += 0.8) box(F.x + q, y, F.z - 5.1, 3.6, 0.08, 0.1, '#b9b9b9'); }
+  // Autos im Schaufenster
+  const A = place('autohaus'); for (const [q, c] of [[-7.5, '#f1c40f'], [7.5, '#e74c3c']]) { box(A.x + q, 0.5, A.z + 7.5, 3.6, 0.7, 1.7, c); box(A.x + q - 0.2, 1.2, A.z + 7.5, 1.9, 0.6, 1.5, '#cfe9f7'); for (const a of [-1.1, 1.1]) for (const b of [-0.85, 0.85]) put(CYL, A.x + q + a, 0.38, A.z + 7.5 + b, 0.36, 0.25, 0.36, '#222226', 0, PI / 2); wall(A.x + q, A.z + 7.5, 3.8, 1.9); }
+  // Fußballplatz
+  const L = FIELD; box(L.x, -0.06, L.z, L.w + 2, 0.2, L.d + 2, '#5bb04a'); for (let i = 0; i < 8; i += 2) box(L.x - L.w / 2 + (i + 0.5) * L.w / 8, -0.05, L.z, L.w / 8, 0.2, L.d, '#68bf55');
+  const ln = (x, z, w, d) => box(L.x + x, 0.15, L.z + z, w, 0.02, d, '#ffffff'); ln(0, -L.d / 2, L.w, 0.15); ln(0, L.d / 2, L.w, 0.15); for (const x of [-L.w / 2, 0, L.w / 2]) ln(x, 0, 0.15, L.d);
+  for (let i = 0; i < 28; i++) { const a = i / 28 * 2 * PI; box(L.x + Math.sin(a) * 3.5, 0.15, L.z + Math.cos(a) * 3.5, 0.8, 0.02, 0.15, '#ffffff', a); }
+  for (const s of [-1, 1]) { const x = L.x + s * L.w / 2; for (const q of [-3, 3]) put(CYL, x, 1.3, L.z + q, 0.1, 2.6, 0.1, '#ffffff'); put(CYL, x, 2.6, L.z, 0.1, 6.1, 0.1, '#ffffff', 0, PI / 2); for (let q = -3; q <= 3; q += 0.75) box(x + s * 1.5, 0.1, L.z + q, 0.04, 2.4, 0.04, '#f2f2f2'); for (let y = 0.3; y < 2.6; y += 0.6) box(x + s * 1.5, y, L.z, 0.04, 0.04, 6, '#f2f2f2'); }
+  SIGNS.push({ x: L.x, y: 3.6, z: L.z - 14.8, w: 9, dir: -1, row: row++, txt: '⚽ Sportplatz' }); for (const q of [-4, 4]) put(CYL, L.x + q, 2, L.z - 14.6, 0.12, 4, 0.12, '#777777');
+  // Park mit Teich, Bänken und Eisstand
+  put(CYL, POND.x, 0.1, POND.z, POND.r + 0.5, 0.14, POND.r + 0.5, '#cfc4ae'); put(CYL, POND.x, 0.13, POND.z, POND.r, 0.14, POND.r, '#5bbdea'); wall(POND.x, POND.z, POND.r * 1.7, POND.r * 1.7);
+  box(-6, 0, 0, 2.4, 0.13, 36, '#e2d3b2'); box(0, 0, 8, 36, 0.131, 2.4, '#e2d3b2');
+  for (const [x, z] of [[-9, -6], [-9, 3], [4, 10.5], [12, 10.5]]) { box(x, 0.5, z, 2.2, 0.12, 0.7, '#a8703c'); box(x, 0.6, z + 0.35, 2.2, 0.6, 0.1, '#a8703c'); for (const q of [-0.8, 0.8]) box(x + q, 0.1, z, 0.12, 0.45, 0.6, '#555555'); wall(x, z, 2.3, 0.9); }
+  box(-12, 0.1, 12.5, 3.4, 1.2, 2, '#ffb3cf'); box(-12, 2.7, 12.5, 4.2, 0.25, 3, '#ffffff'); for (const a of [-1.6, 1.6]) for (const b of [-0.9, 0.9]) put(CYL, -12 + a, 1.4, 12.5 + b, 0.07, 2.7, 0.07, '#ffffff'); put(CONE, -12, 3.6, 12.5, 0.45, -1.4, 0.45, '#d99a4e'); put(BUSH, -12, 4.5, 12.5, 0.6, 0.6, 0.6, '#ff8fb6'); wall(-12, 12.5, 3.6, 2.2);
+  for (const [x, z] of [[-14, -14], [-13, -4], [-2, -14], [14, -14], [15, 3], [-15, 4], [2, 15], [14, 15], [-3, 3], [-17, 16]]) tree(x, z, rnd(0.9, 1.3));
+  for (const bx of [-48, 48, 0]) for (const bz of [-48, 0, 48]) if (bx || bz) for (let i = 0; i < 12; i++) { const x = bx + rnd(-16, 16), z = bz + rnd(-15, 15); if (bx === 48 && bz === -48 || PLACES.some(p => Math.abs(x - p.x) < 2.8 || Math.abs(x - p.x) < p.w / 2 + 3 && Math.abs(z - p.z) < p.d / 2 + 4)) continue; if (x > -63 && x < -49 && z > 42 && z < 50) continue; tree(x, z, rnd(0.7, 1.1)); }
+  for (let i = 0; i < 110; i++) { const a = rnd(0, 2 * PI), r = rnd(84, 135); const x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.max(Math.abs(x), Math.abs(z)) > 82) tree(x, z, rnd(1, 1.8)); }
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI; put(BUSH, Math.sin(a) * 165, -4, Math.cos(a) * 165, rnd(26, 44), rnd(12, 26), rnd(26, 44), pick(['#7fc262', '#8ccb6c', '#74b65b'])); }
+  for (const k of [-24, 24]) for (let i = -60; i <= 60; i += 24) for (const s of [-1, 1]) { const x = k + s * 4.8, z = i + 12; put(CYL, x, 2.4, z, 0.09, 4.8, 0.09, '#4c515b'); box(x - s * 0.6, 4.7, z, 1.4, 0.14, 0.2, '#4c515b'); put(BUSH, x - s * 1.1, 4.6, z, 0.26, 0.2, 0.26, '#fff2b8'); wall(x, z, 0.4, 0.4); }
+}
+// Zimmer liegen weit weg von der Stadt; durch die Tür springt man hin und her
+const ROOMS = {};
+function buildRoom(id, i, wc, fc, rich) {
+  const x = 400 + i * 60, z = 0, W = 16, D = 12; ROOMS[id] = { x, z, W, D, door: { x, z: z + D / 2 - 1.2 } };
+  box(x, -0.3, z, W, 0.3, D, fc); for (let q = -W / 2 + 1; q < W / 2; q += 2) box(x + q, 0, z, 0.05, 0.01, D, '#a07b54');
+  box(x, 0, z - D / 2 - 0.15, W + 0.6, 4, 0.3, wc); for (const s of [-1, 1]) box(x + s * (W / 2 + 0.15), 0, z, 0.3, 4, D, wc); box(x, 0, z + D / 2 + 0.15, W + 0.6, 0.5, 0.3, wc); box(x, 0.01, z + D / 2 - 0.8, 2.4, 0.05, 1.4, '#c9564a');
+  for (const q of [-4.5, 4.5]) { box(x + q, 1.4, z - D / 2, 2.6, 1.8, 0.1, '#ffffff'); box(x + q, 1.55, z - D / 2 + 0.04, 2.3, 1.5, 0.1, '#a8dcf7'); }
+  box(x, 0.01, z, 6, 0.03, 4.4, rich ? '#8e5cc4' : '#f0a35e'); box(x, 0.02, z, 5.4, 0.03, 3.8, rich ? '#b58ae0' : '#f7c88f');
+  // Bett
+  box(x - 6, 0, z - 3.6, 2.6, 0.5, 4, '#a8703c'); box(x - 6, 0.5, z - 3.4, 2.4, 0.35, 3.6, '#ffffff'); box(x - 6, 0.55, z - 2.7, 2.5, 0.36, 2.3, rich ? '#e8b93c' : '#5aa9e6'); box(x - 6, 0.85, z - 4.9, 1.8, 0.25, 0.8, '#fdfdfd'); wall(x - 6, z - 3.6, 2.6, 4);
+  // Sofa und Fernseher
+  box(x - 3.8, 0, z + 4, 3.6, 0.6, 1.2, '#d96f8c'); box(x - 3.8, 0.6, z + 4.5, 3.6, 0.7, 0.3, '#d96f8c'); wall(x - 3.8, z + 4, 3.6, 1.2);
+  box(x, 0, z - 5.4, 3.6, 0.7, 0.8, '#7a5533'); box(x, 0.8, z - 5.5, rich ? 3.8 : 2.6, rich ? 2 : 1.4, 0.15, '#1b1c22'); box(x, 0.9, z - 5.42, rich ? 3.5 : 2.3, rich ? 1.8 : 1.2, 0.12, '#6fd3f0'); wall(x, z - 5.4, 3.6, 0.9);
+  // Küche
+  box(x + 7.2, 0, z - 2, 1.4, 1.1, 5, '#f7f3ea'); box(x + 7.2, 1.1, z - 2, 1.5, 0.1, 5.1, '#8b5a34'); box(x + 7.2, 0, z - 5.2, 1.4, 2.6, 1.4, '#dfe6ec'); put(CYL, x + 7.1, 1.35, z - 1, 0.3, 0.35, 0.3, '#d3423a'); wall(x + 7.2, z - 2.8, 1.4, 6.4);
+  put(CYL, x + 4.2, 0.45, z + 3.6, 1.2, 0.1, 1.2, '#a8703c'); put(CYL, x + 4.2, 0.2, z + 3.6, 0.15, 0.5, 0.15, '#7a5533'); wall(x + 4.2, z + 3.6, 1.7, 1.7);
+  put(CYL, x - 7, 0.35, z + 4.8, 0.4, 0.7, 0.4, '#c96f4a'); put(BUSH, x - 7, 1.5, z + 4.8, 0.7, 1, 0.7, '#4f9d45'); wall(x - 7, z + 4.8, 0.9, 0.9);
+  if (id === 'eltern') for (const [q, c] of [[0, '#e74c3c'], [0.7, '#3498db'], [0.35, '#f1c40f']]) box(x + 3 + q, q === 0.35 ? 0.6 : 0, z - 2.5, 0.6, 0.6, 0.6, c);
+  if (rich) for (const s of [-1, 1]) { put(CYL, x + s * 2.8, 1, z - 5.4, 0.25, 2, 0.25, '#e8b93c'); put(BUSH, x + s * 2.8, 2.2, z - 5.4, 0.35, 0.35, 0.35, '#fff2b8'); }
+}
+
+// ── WebGL ───────────────────────────────────────────────────────────
+const gl = $('gl').getContext('webgl', { antialias: true, alpha: false }), ov = $('ov').getContext('2d');
+let W = 1, H = 1, prog, U = {}, BUF = {}, signTex;
+function resize() { const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; for (const c of [$('gl'), $('ov')]) { c.width = W * d; c.height = H * d; } ov.setTransform(d, 0, 0, d, 0, 0); if (gl) gl.viewport(0, 0, W * d, H * d); }
+const mk = a => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(a), gl.STATIC_DRAW); return { b, n: a.length / 9 }; };
+function initGL() {
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `attribute vec3 p, n, c; uniform mat4 M, V; varying vec3 vn, vc; varying float d;
+void main() { vec4 w = M * vec4(p, 1.0); gl_Position = V * w; vn = mat3(M) * n; vc = c; d = gl_Position.w; }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 vn, vc; varying float d; uniform vec4 C; uniform float tx, em; uniform vec3 F; uniform sampler2D S;
+void main() { vec3 n = normalize(vn); float l = 0.6 + 0.42 * max(dot(n, normalize(vec3(0.45, 0.8, 0.35))), 0.0) + 0.1 * n.y; vec3 k = vc * C.rgb; if (tx > 0.5) { k = texture2D(S, vc.xy).rgb; l = 1.0; } gl_FragColor = vec4(mix(k * max(l, em), F, smoothstep(70.0, 190.0, d)), C.a); }`));
+  ['p', 'n', 'c'].forEach((k, i) => gl.bindAttribLocation(prog, i, k));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  for (const k of ['M', 'V', 'C', 'tx', 'em', 'F', 'S']) U[k] = gl.getUniformLocation(prog, k);
+  for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
+  gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  buildTown();
+  buildRoom('eltern', 0, '#fbe6c2', '#d9ad7a'); buildRoom('huette', 1, '#d9efcf', '#c99a68'); buildRoom('reihe', 2, '#d3e6f7', '#c99a68'); buildRoom('villa', 3, '#fbf7ef', '#b98a5a', true); buildRoom('schloss', 4, '#ecdcf5', '#9d6f48', true);
+  BUF.town = mk(ST);
+  for (const [k, m] of Object.entries({ cube: CUBE, sph: SPHERE, cyl: CYL, cone: CONE })) BUF[k] = mk(m.flatMap(v => [...v, 1, 1, 1]));
+  // Schilder: alle Namen auf einem Bild
+  const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d'), RH = 64, q = [];
+  SIGNS.forEach((s, i) => { x.fillStyle = '#4a2f8a'; x.fillRect(0, i * RH, 512, RH); x.strokeStyle = '#fff'; x.lineWidth = 4; x.strokeRect(4, i * RH + 4, 504, RH - 8); x.fillStyle = '#fff'; x.font = '800 38px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(s.txt, 256, i * RH + 34, 480);
+    const h = s.w / 8, v0 = i * RH / 1024, v1 = (i + 1) * RH / 1024, P = (u, v) => [s.x + (u - 0.5) * s.w * s.dir, s.y + (0.5 - v) * h, s.z, 0, 0, s.dir, u, v ? v1 : v0, 0]; for (const [u, v] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) q.push(...P(u, v)); });
+  BUF.sign = mk(q); signTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, signTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+}
+const ID = Sc(1); let bound = null;
+function draw(k, M, c = [1, 1, 1], a = 1, em = 0) { const b = BUF[k]; if (bound !== b) { bound = b; gl.bindBuffer(gl.ARRAY_BUFFER, b.b); for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12); } gl.uniformMatrix4fv(U.M, false, M); const q = col(c); gl.uniform4f(U.C, q[0], q[1], q[2], a); gl.uniform1f(U.em, em); gl.drawArrays(gl.TRIANGLES, 0, b.n); }
+
+// ── Menschen ────────────────────────────────────────────────────────
+const sizeOf = a => a < 3 ? 0.5 : a < 13 ? 0.7 : a < 18 ? 0.92 : a > 65 ? 0.95 : 1;
+function human(o, x, y, z, yaw, ph, moving) {
+  const a = o.age, s = sizeOf(a), kid = a < 13, head = a < 3 ? 1.5 : kid ? 1.25 : 1, hair = a > 62 ? '#e4e4e8' : a > 50 ? '#9a938c' : o.hair, sw = moving ? Math.sin(ph) * 0.75 : 0, bob = moving ? Math.abs(Math.cos(ph)) * 0.05 : Math.sin(time * 2 + x) * 0.012;
+  const skin = o.skin, crawl = a < 3 && !o.lie, lean = o.lie ? -PI / 2 : crawl ? 1.25 : a > 72 ? 0.16 : 0;
+  const B = chain(T(x, y + (crawl ? 0.22 : o.lie ? 0.3 : 0), z), RY(yaw), Sc(s), T(0, bob, 0)), P = (k, m, c) => draw(k, mul(B, m), c);
+  const torso = crawl || o.lie ? chain(T(0, crawl ? 0.35 : 0.1, crawl ? -0.35 : -0.6), RX(lean), T(0, -0.8, 0)) : chain(T(0, 0.8, 0), RX(lean), T(0, -0.8, 0)), Q = (k, m, c) => P(k, mul(torso, m), c);
+  for (const d of [-1, 1]) {
+    const w = sw * d, leg = crawl ? chain(T(0.17 * d, 0.35, -0.35), RX(-w * 0.5 + 0.2)) : o.lie ? chain(torso, T(0.17 * d, 0.8, 0)) : chain(T(0.17 * d, 0.8, 0), RX(-w));
+    P('cyl', chain(leg, T(0, crawl ? -0.18 : -0.36, 0), Sc(0.13, crawl ? 0.4 : 0.76, 0.13)), o.pants); P('sph', chain(leg, T(0, crawl ? -0.4 : -0.74, 0.07), Sc(0.14, 0.1, 0.22)), '#3a2f2f');
+    const arm = crawl ? chain(T(0.3 * d, 0.55, 0.25), RX(w * 0.6)) : chain(torso, T(0.36 * d, 1.42, 0), RX(o.wave && d > 0 ? -2.7 + Math.sin(time * 9) * 0.3 : w), RZ(0.12 * d));
+    P('cyl', chain(arm, T(0, -0.2, 0), Sc(0.105, 0.42, 0.105)), o.shirt); P('cyl', chain(arm, T(0, -0.46, 0), Sc(0.08, 0.2, 0.08)), skin); P('sph', chain(arm, T(0, -0.6, 0), Sc(0.105)), skin);
+  }
+  Q('sph', chain(T(0, 1.16, 0), Sc(0.33, 0.46, 0.24)), o.shirt); Q('cyl', chain(T(0, 0.86, 0), Sc(0.27, 0.22, 0.2)), o.pants);
+  const hd = chain(torso, T(0, 1.62 + 0.24 * head, crawl ? 0.05 : 0), RX(crawl ? -1.15 : -lean * 0.6), Sc(head)), R = (k, m, c) => P(k, mul(hd, m), c);
+  R('sph', Sc(0.27, 0.3, 0.27), skin); R('sph', chain(T(0, 0.07, -0.05), Sc(0.295, 0.275, 0.28)), hair); if (o.long && a > 2) R('sph', chain(T(0, -0.12, -0.14), Sc(0.27, 0.36, 0.17)), hair);
+  for (const d of [-1, 1]) { R('sph', chain(T(0.1 * d, 0, 0.245), Sc(0.052, 0.062, 0.03)), '#ffffff'); R('sph', chain(T(0.1 * d, 0, 0.27), Sc(0.026, 0.034, 0.018)), '#22222a'); R('sph', chain(T(0.27 * d, -0.02, 0), Sc(0.05, 0.07, 0.05)), skin); }
+  R('sph', chain(T(0, -0.07, 0.275), Sc(0.035)), skin); R('sph', chain(T(0, -0.14, 0.245), Sc(0.075, 0.022, 0.02)), '#c0504a');
+  if (o.hat) { R('cyl', chain(T(0, 0.24, 0), Sc(0.3, 0.16, 0.3)), o.hat); R('cyl', chain(T(0, 0.17, 0.12), Sc(0.32, 0.04, 0.34)), o.hat); }
+  if (o.crown) { R('cone', chain(T(0, 0.42, 0), Sc(0.2, 0.42, 0.2)), '#ffd34d'); R('sph', chain(T(0, 0.65, 0), Sc(0.07)), '#e84393'); }
+  if (a > 72 && !o.lie) { P('cyl', chain(T(0.5, 0.45, 0.25), RX(sw * 0.3), Sc(0.035, 0.95, 0.035)), '#7a5533'); }
+}
+function carDraw(c, x, z, yaw, steer = 0, open = false) {
+  const B = chain(T(x, 0.05, z), RY(yaw)), P = (k, m, q, e) => draw(k, mul(B, m), q, 1, e), w = c.c;
+  if (c.id === 'rad') { for (const q of [-0.6, 0.6]) P('cyl', chain(T(0, 0.38, q), RZ(PI / 2), Sc(0.38, 0.06, 0.38)), '#26262b'); P('cube', chain(T(0, 0.7, 0), Sc(0.07, 0.1, 1.1)), w); P('cube', chain(T(0, 0.9, -0.3), Sc(0.2, 0.08, 0.35)), '#333333'); P('cube', chain(T(0, 1.05, 0.55), Sc(0.6, 0.06, 0.06)), '#555555'); P('cube', chain(T(0, 0.75, 0.55), Sc(0.06, 0.6, 0.06)), w); return; }
+  const low = c.id !== 'klein' ? 0.12 : 0;
+  P('cube', chain(T(0, 0.62 - low, 0), Sc(1.8, 0.6, 3.9)), w); P('cube', chain(T(0, 0.5 - low, 0), Sc(1.86, 0.2, 4)), '#33343b'); if (open) { P('cube', chain(T(0, 0.93 - low, -0.35), Sc(1.5, 0.03, 1.7)), '#4a3b35'); P('cube', chain(T(0, 1.12 - low, 0.62), RX(-0.35), Sc(1.5, 0.45, 0.06)), '#bfe4f5'); P('cube', chain(T(0, 1.1 - low, -1.15), Sc(1.5, 0.4, 0.2)), '#4a3b35'); }
+  else { P('cube', chain(T(0, 1.14 - low * 1.6, -0.25), Sc(1.55, 0.55, 1.9)), '#bfe4f5'); P('cube', chain(T(0, 1.44 - low * 1.6, -0.25), Sc(1.5, 0.09, 1.7)), w); }
+  for (const a of [-0.88, 0.88]) for (const b of [-1.25, 1.25]) { P('cyl', chain(T(a, 0.36, b), RY(b > 0 ? steer * 0.4 : 0), RZ(PI / 2), Sc(0.37, 0.26, 0.37)), '#1f1f24'); P('cyl', chain(T(a * 1.01, 0.36, b), RZ(PI / 2), Sc(0.18, 0.28, 0.18)), '#d0d3d8'); }
+  for (const a of [-0.6, 0.6]) { P('cube', chain(T(a, 0.7 - low, 1.96), Sc(0.35, 0.2, 0.08)), '#fff6c8', 1); P('cube', chain(T(a, 0.7 - low, -1.96), Sc(0.35, 0.18, 0.08)), '#e03030', 1); }
+  if (low) { P('cube', chain(T(0, 1.1, -1.8), Sc(1.7, 0.07, 0.4)), w); for (const a of [-0.6, 0.6]) P('cube', chain(T(a, 0.92, -1.8), Sc(0.08, 0.3, 0.2)), '#33343b'); }
+}
+
+// ── Spielstand ──────────────────────────────────────────────────────
+const SAVE = 'meinleben3d', BEST = 'meinleben3d-best';
+const CARS = [{ id: 'rad', name: 'Fahrrad', icon: '🚲', price: 200, c: '#e74c3c', v: 11, min: 1 }, { id: 'klein', name: 'Kleines Auto', icon: '🚗', price: 8000, c: '#3fa7e0', v: 17, min: 3 }, { id: 'sport', name: 'Sportwagen', icon: '🏎️', price: 60000, c: '#e8302a', v: 26, min: 3 }, { id: 'gold', name: 'Goldflitzer', icon: '✨', price: 250000, c: '#f2c230', v: 32, min: 3 }];
 const JOBS = [
-  { id: 'pizza', name: 'Pizza-Lieferdienst', icon: '🍕', pay: 19000, edu: 0, smart: 0 },
-  { id: 'baecker', name: 'Bäckerei', icon: '🥐', pay: 26000, edu: 1, smart: 10 },
-  { id: 'kfz', name: 'Auto-Werkstatt', icon: '🔧', pay: 34000, edu: 2, smart: 25 },
-  { id: 'feuer', name: 'Feuerwehr', icon: '🚒', pay: 40000, edu: 2, smart: 30, health: 60 },
-  { id: 'polizei', name: 'Polizei', icon: '🚓', pay: 44000, edu: 2, smart: 40, health: 55 },
-  { id: 'lehrer', name: 'Schule (Lehrer)', icon: '🏫', pay: 56000, edu: 4, smart: 55 },
-  { id: 'it', name: 'Programmieren', icon: '💻', pay: 70000, edu: 3, smart: 65 },
-  { id: 'pilot', name: 'Pilot', icon: '✈️', pay: 95000, edu: 3, smart: 60, health: 70 },
-  { id: 'arzt', name: 'Krankenhaus (Arzt)', icon: '🩺', pay: 110000, edu: 4, smart: 80 },
-  { id: 'astro', name: 'Astronaut', icon: '🚀', pay: 150000, edu: 4, smart: 90, health: 80 },
-  { id: 'fussball', name: 'Fußball-Profi', icon: '⚽', pay: 600000, edu: 0, smart: 0, health: 85, sport: 6, maxAge: 30 },
-  { id: 'star', name: 'Video-Star', icon: '📹', pay: 250000, edu: 0, smart: 0, popular: 85 },
+  { id: 'pizza', at: 'pizza', name: 'Pizzabote', icon: '🍕', pay: 3000, kind: 'go', n: 3, hat: '#d3423a', todo: 'Bring die Pizzen zu den Häusern!' },
+  { id: 'feuer', at: 'feuer', name: 'Feuerwehr', icon: '🚒', pay: 10000, fit: 40, min: 3, kind: 'hold', n: 3, hat: '#f1c40f', todo: 'Lösche die Feuer!', verb: '💦 Löschen (halten)' },
+  { id: 'polizei', at: 'polizei', name: 'Polizei', icon: '🚓', pay: 11000, fit: 30, smart: 25, min: 3, kind: 'catch', n: 2, hat: '#1f3f9e', todo: 'Fang die Diebe!' },
+  { id: 'it', at: 'buero', name: 'Programmierer', icon: '💻', pay: 18000, smart: 50, min: 3, kind: 'bugs', todo: 'Finde die Käfer im Computer!' },
+  { id: 'arzt', at: 'klinik', name: 'Arzt', icon: '🩺', pay: 28000, smart: 80, min: 3, kind: 'hold', n: 3, hat: '#ffffff', todo: 'Hilf den kranken Leuten!', verb: '🩹 Verarzten (halten)' },
+  { id: 'profi', at: null, name: 'Fußball-Profi', icon: '⚽', pay: 50000, goals: 10, fit: 60, min: 3, max: 5, kind: 'goals', n: 5, todo: 'Schieß 5 Tore in 60 Sekunden!' },
 ];
-const EDU = ['keiner', 'Schulabschluss', 'Ausbildung', 'Abitur', 'Studium'];
+let S = null, P = null, state = 'start', time = 0, cam = { yaw: 0, pitch: 0.32, drag: 0 }, npcs = [], traffic = [], parts = [], shift = null, ball = null, ride = null, spot = null, hold = 0, camAt = null, follow = [];
+const ph = () => PHASES[S.phase], age = () => ph().age, adult = () => S.phase >= 3, job = () => JOBS.find(j => j.id === S.job), old = () => S.phase >= 7;
+const newPerson = (a, look = pick(LOOKS)) => ({ name: pick(NAMES), age: a, ...look, shirt: pick(SHIRTS), pants: pick(PANTS), long: Math.random() < 0.5, hearts: 0, fav: ri(0, 2) });
+function newLife(name, li, money = 0) {
+  S = { name, ...LOOKS[li], li, shirt: '#3498db', pants: '#2b3a67', long: false, phase: 0, t: 0, money, happy: 70, smart: 10, fit: 20, goals: 0, school: 0, shifts: 0, job: null, houses: [], cars: [], partner: -1, married: false, kids: [], people: [], pc: {}, bonus: false, log: [], met: {} };
+  // Manche sind so alt wie du und wachsen mit dir auf, andere sind schon groß
+  for (let i = 0; i < 9; i++) S.people.push(newPerson(1)); for (let i = 0; i < 9; i++) S.people.push(newPerson(ri(25, 60)));
+  S.people.forEach((p, i) => { p.name = NAMES[(i * 7 + li) % NAMES.length]; });
+  begin('eltern');
+}
+function begin(room) {
+  P = { x: 0, y: 0, z: 0, vy: 0, yaw: PI, ph: 0, mv: false, room };
+  const R = ROOMS[room]; P.x = R.x + 1; P.z = R.z + 0.5; cam.yaw = PI; camAt = null; ride = null; shift = null;
+  spawnNpcs(); resetBall(); state = 'play'; $('ui').hidden = false; $('jump').hidden = !touchUI; closeModal(); save(); hud();
+}
+function save() { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (e) {} }
+function gain(k, n) { S[k] = clamp(S[k] + n, 0, 100); }
+function pay(n) { S.money += n; if (n > 0) tone(1200, 0.12, 'triangle', 0.05, 500); }
+let msgT = 0;
+function say(t, d = 3) { $('msg').textContent = t; $('msg').style.opacity = 1; msgT = d; }
+function confetti(x, y, z, n = 60) { for (let i = 0; i < n; i++) { const a = rnd(0, 2 * PI), r = rnd(1, 5); parts.push({ x, y, z, vx: Math.cos(a) * r, vy: rnd(3, 8), vz: Math.sin(a) * r, life: rnd(1, 2.2), g: 7, s: rnd(0.05, 0.11), c: pick(SHIRTS) }); } }
+function puff(x, y, z, c, n = 1, g = -2, s = 0.18) { for (let i = 0; i < n; i++) parts.push({ x: x + rnd(-0.4, 0.4), y, z: z + rnd(-0.4, 0.4), vx: rnd(-0.6, 0.6), vy: rnd(0.8, 2), vz: rnd(-0.6, 0.6), life: rnd(0.4, 0.9), g, s: rnd(s * 0.6, s), c }); }
 
-// ── Das Leben ───────────────────────────────────────────────────────
-let L = null, look = 0, queue = [];
-function newLife(name) {
-  const sur = pick(SURNAMES);
-  L = {
-    name, sur, look, city: pick(CITIES), age: 0, money: 0, alive: true,
-    health: rnd(70, 100), happy: rnd(70, 100), smart: rnd(20, 60), popular: rnd(30, 60),
-    school: '', edu: 0, study: null, job: null, jobYears: 0, bestJob: null, retired: false, license: false, sportYears: 0,
-    houses: [], cars: [], pets: [], partner: null, married: false, kids: [], famous: false,
-    people: [{ name: pick(NAMES.slice(0, 20)) + ' (Mama)', role: 'Mama', icon: '👩', rel: rnd(75, 100), age: rnd(25, 38) },
-             { name: pick(NAMES.slice(0, 20)) + ' (Papa)', role: 'Papa', icon: '👨', rel: rnd(70, 100), age: rnd(26, 40) }],
-    maxAge: rnd(80, 104), speed, step: 1, done: {}, log: [],
-  };
-  // Mama und Papa bekommen passende Namen
-  L.people[0].name = pick(['Anna', 'Julia', 'Sarah', 'Laura', 'Katrin', 'Nina', 'Sandra']) + ' (Mama)';
-  L.people[1].name = pick(['Thomas', 'Michael', 'Stefan', 'Andreas', 'Markus', 'Daniel', 'Jan']) + ' (Papa)';
-  for (let i = 0; i < rnd(0, 2); i++) L.people.push({ name: pick(NAMES), role: 'Geschwister', icon: pick(['👦', '👧']), rel: rnd(50, 90), age: rnd(0, 6) });
-  L.log.push({ age: 0, items: [] });
-  write(`👶 Du wurdest in ${L.city} geboren! Willkommen auf der Welt, ${name} ${sur}.`, 'big');
-  write(`Deine Eltern heißen ${L.people[0].name.split(' ')[0]} und ${L.people[1].name.split(' ')[0]}.`);
-  const sib = L.people.filter(p => p.role === 'Geschwister');
-  if (sib.length) write(`Du hast ${sib.length === 1 ? 'ein Geschwisterkind' : 'zwei Geschwister'}: ${sib.map(s => s.name).join(' und ')}.`);
-  save(); render();
+// ── Leute in der Stadt ──────────────────────────────────────────────
+// Sie laufen auf den Gehwegen um einen Block herum
+const loopPt = (b, s) => { const R = 18.8, L = 8 * R; s = ((s % L) + L) % L; const k = Math.floor(s / (2 * R)), q = s - k * 2 * R - R; return k === 0 ? [b[0] + q, b[1] - R, PI / 2] : k === 1 ? [b[0] + R, b[1] + q, 0] : k === 2 ? [b[0] - q, b[1] + R, -PI / 2] : [b[0] - R, b[1] - q, PI]; };
+const BLOCKS = [-48, 0, 48].flatMap(x => [-48, 0, 48].map(z => [x, z]));
+function spawnNpcs() {
+  npcs = S.people.map((p, i) => ({ p, i, b: BLOCKS[i % 9], s: rnd(0, 150), dir: i % 2 ? 1 : -1, sp: rnd(1.3, 1.9), wait: 0, ph: 0, x: 0, z: 0, yaw: 0, cool: 0 }));
+  npcs.forEach(n => { [n.x, n.z, n.yaw] = loopPt(n.b, n.s); });
+  traffic = ['#f39c12', '#16a085', '#8e44ad', '#ecf0f1'].map((c, i) => ({ c: { id: 'klein', c }, s: i * 110, r: i % 2 ? 73.8 : 25.8, v: 0 }));
+  follow = [];
 }
-function write(text, kind = '') { L.log[L.log.length - 1].items.push({ text, kind }); }
-const change = (stat, n) => { L[stat] = clamp(L[stat] + n, 0, 100); };
-const adult = () => L.age >= 18;
-const face = () => L.age < 3 ? '👶' : LOOKS[L.look][L.age < 16 ? 0 : L.age < 65 ? 1 : 2];
-const house = () => L.houses.map(id => HOUSES.find(h => h.id === id)).sort((a, b) => b.price - a.price)[0];
-
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(L)); } catch (e) {} }
-function stage() {
-  if (L.age < 3) return 'Baby';
-  if (L.age < 6) return 'Kindergarten';
-  if (L.study) return L.study.kind === 'uni' ? 'Studium' : 'Ausbildung';
-  if (L.school) return L.school;
-  if (L.retired) return 'In Rente 🏖️';
-  if (L.job) return JOBS.find(j => j.id === L.job.id).name;
-  return adult() ? 'Ohne Job' : 'Zu Hause';
-}
-
-// ── Ein Jahr älter ──────────────────────────────────────────────────
-// So viele Jahre springt ein Klick, je nach Länge des Lebens: [Baby, Schulzeit, erwachsen, ab 60]
-const SPEEDS = { kurz: { label: '⚡ Kurz', info: 'etwa 30 Klicks', by: [3, 2, 4, 5] }, mittel: { label: '🙂 Mittel', info: 'etwa 50 Klicks', by: [3, 1, 2, 3] }, lang: { label: '🐢 Lang', info: 'jedes Jahr einzeln', by: [1, 1, 1, 1] } };
-let speed = 'kurz';
-// Vor wichtigen Tagen (Schulwechsel, 18. Geburtstag, Ende der Ausbildung, Rente) hält der Sprung an
-function nextStep() {
-  const a = L.age, by = (SPEEDS[L.speed] || SPEEDS.kurz).by;
-  let s = by[a < 6 ? 0 : a < 18 ? 1 : a < 60 ? 2 : 3];
-  for (const stop of [6, 10, 16, 18, 67]) if (a < stop && a + s > stop) s = stop - a;
-  return L.study ? Math.min(s, L.study.left) : s;
-}
-// Wer mehrere Jahre springt, hat auch mehr Zeit zum Üben und mehr Versuche
-const more = n => Math.round(n * (1 + ((L.step || 1) - 1) * 0.6));
-const luck = p => chance(1 - (1 - Math.min(p, 1)) ** (L.step || 1));
-function ageUp() {
-  if (!L.alive || queue.length) return;
-  const n = nextStep(), broke = L.money < 0, job = L.job;
-  L.done = {}; L.step = 0;
-  L.log.push({ from: L.age + 1, age: L.age + 1, items: [] });
-  for (let k = 0; k < n; k++) {
-    L.age++; L.step++; L.log[L.log.length - 1].age = L.age;
-    for (const p of L.people) p.age++;
-    for (const c of L.kids) c.age++;
-    if (L.partner) L.partner.age++;
-    milestones();
-    money();
-    body();
-    pets();
-    if (L.health <= 0 || L.age >= L.maxAge + Math.floor((L.health - 50) / 10)) { die(); break; }
-    // Bei Schulden, Jobverlust oder einer Entscheidung sofort anhalten
-    if (queue.length || !broke && L.money < 0 || job && !L.job) break;
+const family = () => [...(S.partner >= 0 ? [S.people[S.partner]] : []), ...S.kids];
+function npcStep(dt) {
+  for (const n of npcs) {
+    n.cool -= dt; if (n.i === S.partner) continue;
+    const d = hyp(n.x - P.x, n.z - P.z);
+    if (n.wait > 0 || d < 2.6 && !P.room && !ride) { n.wait -= dt; n.mv = false; if (d < 5) n.yaw += angDiff(n.yaw, Math.atan2(P.x - n.x, P.z - n.z)) * Math.min(1, dt * 6); continue; }
+    n.s += n.dir * n.sp * dt; const [x, z, y] = loopPt(n.b, n.s), k = Math.min(1, dt * 5); n.x += (x - n.x) * k; n.z += (z - n.z) * k; n.yaw += angDiff(n.yaw, y + (n.dir < 0 ? PI : 0)) * k; n.ph += dt * 7; n.mv = true;
+    if (Math.random() < dt * 0.04) n.wait = rnd(1, 4);
   }
-  // Danach ein zufälliges Ereignis, manchmal zwei
-  if (L.alive) {
-    const pool = EVENTS.filter(e => L.age >= e.min && L.age <= e.max && (!e.if || e.if()));
-    if (pool.length && chance(L.step > 1 ? 0.9 : 0.75)) queue.push(pick(pool));
-    if (pool.length > 3 && chance(0.2)) { const e = pick(pool); if (!queue.includes(e)) queue.push(e); }
-  }
-  save(); render(); nextEvent();
-}
-function milestones() {
-  const a = L.age;
-  if (a === 1) write('🗣️ Du hast dein erstes Wort gesagt: „Mama“!', 'good');
-  if (a === 2) write('🚶 Du kannst jetzt richtig laufen.');
-  if (a === 3) write('🧸 Du kommst in den Kindergarten.');
-  if (a === 6) { L.school = 'Grundschule'; write('🎒 Einschulung! Du gehst jetzt in die Grundschule.', 'big'); }
-  if (a === 10) queue.push(schoolChoice);
-  if (a === 16 && L.school === 'Realschule') { L.school = ''; L.edu = 1; write('📜 Realschulabschluss geschafft!', 'good'); queue.push(afterSchool); }
-  if (a === 18 && L.school === 'Gymnasium') {
-    L.school = '';
-    if (L.smart >= 35 || chance(0.6)) { L.edu = 3; write(`🎓 Abitur bestanden! Note ${L.smart > 80 ? '1,0' : L.smart > 60 ? '1,8' : L.smart > 45 ? '2,5' : '3,3'}.`, 'good'); }
-    else { L.edu = 1; write('😬 Das Abitur hat nicht geklappt, aber du hast einen Schulabschluss.', 'bad'); }
-    queue.push(afterSchool);
-  }
-  if (a === 18) write('🎉 Du bist jetzt volljährig! Jetzt kannst du Führerschein, Auto und Wohnung kaufen.', 'big');
-  if (L.school) change('smart', rnd(1, 4));
-  if (L.study) {
-    L.study.left--;
-    if (L.study.left <= 0) {
-      L.edu = Math.max(L.edu, L.study.kind === 'uni' ? 4 : 2);
-      write(L.study.kind === 'uni' ? '🎓 Studium geschafft! Jetzt kannst du richtig gute Jobs bekommen.' : '📜 Ausbildung fertig! Jetzt bist du Fachkraft.', 'good');
-      L.study = null;
-    } else change('smart', rnd(2, 5));
-  }
-  if (a === 67 && L.job) { write(`👴 Rente! Nach ${L.jobYears} Jahren als ${JOBS.find(j => j.id === L.job.id).name} hörst du auf zu arbeiten.`, 'big'); L.pension = Math.round(L.job.pay * 0.45); L.job = null; L.retired = true; }
-  if (a === 67 && !L.retired) { L.retired = true; L.pension = 14000; write('👴 Du bist jetzt in Rente.'); }
-}
-function money() {
-  if (L.job) {
-    L.money += L.job.pay; L.jobYears++;
-    const j = JOBS.find(j => j.id === L.job.id);
-    if (L.jobYears % 3 === 0 && chance(0.3 + L.smart / 200)) { L.job.pay = Math.round(L.job.pay * 1.15); write(`📈 Beförderung! Du verdienst jetzt ${euro(L.job.pay)} im Jahr.`, 'good'); change('happy', 6); }
-    if (!L.bestJob || L.job.pay > L.bestJob.pay) L.bestJob = { name: j.name, icon: j.icon, pay: L.job.pay };
-    if (j.maxAge && L.age > j.maxAge + 5 && chance(0.4)) { write(`⚽ Deine Karriere als ${j.name} ist zu Ende. Du hörst auf.`); L.job = null; }
-  }
-  if (L.study && L.study.kind === 'aus') L.money += 11000;
-  if (L.retired && L.pension) L.money += L.pension;
-  // Leben kostet Geld: Essen, Miete und Autos
-  if (adult() && !L.study) {
-    const h = house(), costs = (h && h.price > 1000 ? 6000 : 11000) + L.cars.length * 900 + L.kids.filter(k => k.age < 18).length * 4000;
-    L.money -= costs;
-    if (L.money < 0) { change('happy', -8); const t = '💸 Du hast Schulden! Du brauchst dringend Geld.'; if (!L.log[L.log.length - 1].items.some(i => i.text === t)) write(t, 'bad'); }
-  }
-  if (L.age === 14 && !L.job) L.money += 50;
-}
-function body() {
-  const a = L.age;
-  if (a > 40) change('health', -rnd(0, 2));
-  if (a > 60) change('health', -rnd(1, 3));
-  if (a > 80) change('health', -rnd(2, 5));
-  const h = house(); if (h) change('happy', Math.round(h.happy / 6));
-  if (L.partner) change('happy', 2);
-  if (L.pets.length) change('happy', 2);
-  if (L.money < 0) change('health', -2);
-  // Freundschaften kühlen ab, wenn man keine Zeit miteinander verbringt
-  for (const p of L.people) p.rel = clamp(p.rel - rnd(1, 4), 0, 100);
-  if (L.partner) {
-    L.partner.rel = clamp(L.partner.rel - rnd(1, 4), 0, 100);
-    if (L.partner.rel < 15 && chance(0.5)) { write(`💔 ${L.partner.name} hat sich von dir getrennt.`, 'bad'); L.partner = null; L.married = false; change('happy', -15); }
+  // Familie läuft hinter dir her
+  family().forEach((p, i) => {
+    let f = follow[i]; if (!f || hyp(f.x - P.x, f.z - P.z) > 30) f = follow[i] = { x: P.x - Math.sin(P.yaw) * 1.5, z: P.z - Math.cos(P.yaw) * 1.5, yaw: P.yaw, ph: 0 };
+    f.p = p; const back = 0.3 + Math.floor(i / 2) * 1.2, sd = i % 2 ? 1.4 : -1.4, tx = P.x - Math.sin(P.yaw) * back + Math.cos(P.yaw) * sd, tz = P.z - Math.cos(P.yaw) * back - Math.sin(P.yaw) * sd, d = hyp(tx - f.x, tz - f.z);
+    f.mv = d > 0.5; if (f.mv) { const v = Math.min(d * 2.2, 8) * dt; f.x += (tx - f.x) / d * v; f.z += (tz - f.z) / d * v; f.yaw += angDiff(f.yaw, Math.atan2(tx - f.x, tz - f.z)) * Math.min(1, dt * 8); f.ph += dt * 9; collide(f, 0.3); } else f.yaw += angDiff(f.yaw, P.yaw) * Math.min(1, dt * 5);
+  }); follow.length = family().length;
+  for (const c of traffic) {
+    const at = s => { const R = c.r, L = 8 * R; s = ((s % L) + L) % L; const k = Math.floor(s / (2 * R)), q = s - k * 2 * R - R; return k === 0 ? [q, -R, PI / 2] : k === 1 ? [R, q, 0] : k === 2 ? [-q, R, -PI / 2] : [-R, -q, PI]; };
+    const [x, z] = at(c.s), [ax, az] = at(c.s + 5), [bx, bz] = at(c.s + 2.5), hit = [P, ...follow, ...npcs].some(o => hyp(o.x - ax, o.z - az) < 2.6 || hyp(o.x - bx, o.z - bz) < 2.4) && !P.room;
+    c.v += ((hit ? 0 : 8) - c.v) * Math.min(1, dt * (hit ? 9 : 1.5)); c.s += c.v * dt; const [fx, fz] = at(c.s + 1.4), [gx, gz] = at(c.s - 1.4); c.x = (fx + gx) / 2; c.z = (fz + gz) / 2; c.yaw = Math.atan2(fx - gx, fz - gz);
   }
 }
-function pets() {
-  for (const p of [...L.pets]) {
-    p.age++;
-    if (p.age > p.life && chance(0.5)) { L.pets.splice(L.pets.indexOf(p), 1); write(`🌈 Dein ${p.kind} ${p.name} ist alt geworden und eingeschlafen. Du wirst ${p.name} nie vergessen.`, 'bad'); change('happy', -10); }
+function collide(o, r) {
+  let hit = false;
+  for (const w of WALLS) {
+    if (o.x < w[0] - r || o.x > w[2] + r || o.z < w[1] - r || o.z > w[3] + r) continue;
+    const cx = clamp(o.x, w[0], w[2]), cz = clamp(o.z, w[1], w[3]), dx = o.x - cx, dz = o.z - cz, d = hyp(dx, dz);
+    if (d >= r) continue; hit = true;
+    if (d > 1e-4) { o.x = cx + dx / d * r; o.z = cz + dz / d * r; }
+    else { const m = [o.x - w[0], w[2] - o.x, o.z - w[1], w[3] - o.z], k = m.indexOf(Math.min(...m)); if (k === 0) o.x = w[0] - r; else if (k === 1) o.x = w[2] + r; else if (k === 2) o.z = w[1] - r; else o.z = w[3] + r; }
   }
-}
-function die() {
-  L.alive = false; queue = [];
-  write(`🕊️ ${L.name} ist mit ${L.age} Jahren friedlich eingeschlafen.`, 'big');
-  const score = Math.round(L.age * 10 + Math.max(0, L.money) / 10000 + L.kids.length * 150 + (L.married ? 200 : 0) + L.people.filter(p => p.role === 'Freund').length * 40 + (L.famous ? 300 : 0) + L.houses.length * 50 + L.cars.length * 30);
-  L.score = score;
-  try { const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null'); if (!b || score > b.score) localStorage.setItem(BEST_KEY, JSON.stringify({ score, name: L.name, age: L.age })); } catch (e) {}
-  queue.push({ end: true });
+  if (o.x > 300) { const R = Object.values(ROOMS).find(R => Math.abs(o.x - R.x) < 30); if (R) { o.x = clamp(o.x, R.x - R.W / 2 + r, R.x + R.W / 2 - r); o.z = clamp(o.z, R.z - R.D / 2 + r, R.z + R.D / 2 - r); } }
+  else { o.x = clamp(o.x, -82, 82); o.z = clamp(o.z, -82, 82); }
+  return hit;
 }
 
-// ── Ereignisse ──────────────────────────────────────────────────────
-// Eine Karte mit Bild, Text und Antworten; jede Antwort gibt einen Satz fürs Tagebuch zurück
-const schoolChoice = { icon: '🏫', text: () => `Die Grundschule ist vorbei! Auf welche Schule willst du gehen?${L.smart < 45 ? ' (Fürs Gymnasium musst du noch schlauer sein.)' : ''}`,
-  choices: [
-    { label: '📘 Gymnasium (bis 18, mit Abitur)', ok: () => L.smart >= 45, do: () => { L.school = 'Gymnasium'; return '📘 Du gehst jetzt aufs Gymnasium.'; } },
-    { label: '📗 Realschule (bis 16)', do: () => { L.school = 'Realschule'; return '📗 Du gehst jetzt auf die Realschule.'; } },
-  ] };
-const afterSchool = { icon: '🧭', text: () => 'Die Schule ist vorbei. Wie geht es weiter?',
-  choices: [
-    { label: '🎓 Studieren (4 Jahre)', ok: () => L.edu >= 3, do: () => { L.study = { kind: 'uni', left: 4 }; return '🎓 Du studierst jetzt an der Uni!'; } },
-    { label: '🔧 Ausbildung (3 Jahre, mit Lohn)', do: () => { L.study = { kind: 'aus', left: 3 }; return '🔧 Du machst eine Ausbildung.'; } },
-    { label: '💼 Gleich arbeiten gehen', do: () => '💼 Du willst gleich arbeiten. Such dir unter „Schule & Job“ einen Beruf!' },
-  ] };
-const EVENTS = [
-  { min: 2, max: 9, icon: '🎂', text: () => 'Oma schenkt dir zum Geburtstag 50 €!', choices: [{ label: '🐷 Ins Sparschwein', do: () => { L.money += 50; return '🐷 50 € von Oma gespart.'; } }, { label: '🍭 Süßigkeiten kaufen', do: () => { change('happy', 8); change('health', -2); return '🍭 Lecker, aber Bauchweh!'; } }] },
-  { min: 5, max: 60, icon: '💶', text: () => 'Du findest einen 20-€-Schein auf der Straße!', choices: [{ label: '😎 Behalten', do: () => { L.money += 20; return '💶 20 € gefunden.'; } }, { label: '🏛️ Zum Fundbüro bringen', do: () => { change('happy', 4); if (chance(0.4)) { L.money += 50; return '🏅 Die Besitzerin war so froh, dass sie dir 50 € Finderlohn gibt!'; } return '😇 Du hast den Schein abgegeben. Gute Tat!'; } }] },
-  { min: 4, max: 70, icon: '🐶', text: () => 'Ein kleiner Hund läuft dir hinterher und will nicht mehr weg!', choices: [{ label: '🏡 Behalten', do: () => { L.pets.push({ kind: 'Hund', icon: '🐶', name: pick(['Bello', 'Luna', 'Rocky', 'Bruno', 'Keks']), age: 1, life: 13 }); change('happy', 10); return '🐶 Du hast jetzt einen Hund!'; } }, { label: '🏠 Zum Tierheim bringen', do: () => { change('happy', 2); return '🏠 Der Hund ist jetzt im Tierheim gut aufgehoben.'; } }] },
-  { min: 7, max: 17, icon: '😢', text: () => 'Ein Kind aus deiner Klasse wird auf dem Schulhof geärgert.', choices: [{ label: '🦸 Helfen', do: () => { change('popular', 8); change('happy', 5); addFriend(); return '🦸 Du hast geholfen und einen neuen Freund gefunden!'; } }, { label: '🙈 Wegschauen', do: () => { change('happy', -6); return '🙈 Du hast weggeschaut. Fühlt sich nicht gut an.'; } }] },
-  { min: 7, max: 17, icon: '🎭', text: () => 'Die Schule sucht Leute für das Theaterstück!', choices: [{ label: '🎭 Mitspielen', do: () => { if (chance(0.6)) { change('popular', 10); return '👏 Riesen-Applaus! Du warst super.'; } change('happy', -4); return '😅 Du hast deinen Text vergessen… alle haben gelacht.'; } }, { label: '🪑 Lieber zuschauen', do: () => '🪑 Du hast zugeschaut.' }] },
-  { min: 6, max: 16, icon: '🏅', text: () => 'Sportfest in der Schule!', if: () => true, choices: [{ label: '🏃 Alles geben', do: () => { if (L.health > 65 && chance(0.6)) { change('popular', 6); return '🥇 Du hast eine Ehrenurkunde gewonnen!'; } change('health', 2); return '🥉 Nicht gewonnen, aber Spaß gehabt.'; } }, { label: '😴 Krank melden', do: () => { change('popular', -3); return '😴 Du hast geschwänzt.'; } }] },
-  { min: 8, max: 17, icon: '🚌', text: () => 'Klassenfahrt an die Ostsee!', choices: [{ label: '🎒 Mitfahren', do: () => { change('happy', 8); change('popular', 4); return '🌊 Die Klassenfahrt war mega!'; } }, { label: '🏠 Zu Hause bleiben', do: () => { change('happy', -3); return '🏠 Du bist zu Hause geblieben.'; } }] },
-  { min: 10, max: 17, icon: '📝', text: () => 'Morgen ist eine große Mathe-Arbeit!', choices: [{ label: '📚 Den ganzen Abend lernen', do: () => { change('smart', 5); return L.smart > 50 ? '💯 Eine 1! Das Lernen hat sich gelohnt.' : '👍 Eine 3. Immerhin!'; } }, { label: '🎮 Lieber zocken', do: () => { change('happy', 3); change('smart', -2); return '😬 Eine 5… Mama war nicht begeistert.'; } }] },
-  { min: 12, max: 35, icon: '🎤', text: () => 'Du darfst bei einer Talentshow im Fernsehen auftreten!', choices: [{ label: '🎤 Singen', do: () => talent('Singen') }, { label: '🕺 Tanzen', do: () => talent('Tanzen') }, { label: '🙅 Absagen', do: () => '🙅 Du hast abgesagt.' }] },
-  { min: 10, max: 45, icon: '📱', text: () => 'Ein lustiges Video von dir geht im Internet viral!', choices: [{ label: '🎬 Mehr Videos machen', do: () => { change('popular', 12); if (chance(0.3)) { L.famous = true; L.money += 20000; return '🌟 Du bist ein Internet-Star! 20.000 € durch Werbung.'; } return '📈 Viele neue Follower!'; } }, { label: '🙈 Video löschen', do: () => { change('popular', 2); return '🙈 Video gelöscht. Peinlich war es trotzdem.'; } }] },
-  { min: 1, max: 99, icon: '🤧', text: () => 'Du hast eine dicke Erkältung.', choices: [{ label: '🛏️ Im Bett bleiben und Tee trinken', do: () => { change('health', -2); return '🍵 Nach einer Woche bist du wieder fit.'; } }, { label: '🏃 Trotzdem raus', do: () => { change('health', -8); return '🤒 Das war keine gute Idee. Jetzt ist es schlimmer.'; } }] },
-  { min: 6, max: 60, icon: '🚲', text: () => 'Hoppla! Du bist mit dem Fahrrad gestürzt.', choices: [{ label: '🏥 Zum Arzt', do: () => { change('health', -3); return '🩹 Nur ein Kratzer. Pflaster drauf!'; } }, { label: '💪 Ist schon okay', do: () => { if (chance(0.4)) { change('health', -12); return '🦴 Der Arm war doch gebrochen! Jetzt hast du einen Gips.'; } return '💪 Alles gut gegangen.'; } }] },
-  { min: 14, max: 80, icon: '🏡', text: () => 'Neue Nachbarn ziehen nebenan ein.', choices: [{ label: '🍰 Kuchen vorbeibringen', do: () => { addFriend(); change('happy', 4); return '🍰 Die Nachbarn sind total nett. Ihr seid jetzt befreundet!'; } }, { label: '🚪 Tür zu lassen', do: () => '🚪 Du kennst die Nachbarn nicht.' }] },
-  { min: 18, max: 90, icon: '🎟️', text: () => 'Im Supermarkt gibt es Rubbellose für 2 €.', choices: [{ label: '🪙 Eins kaufen', do: () => { L.money -= 2; const r = Math.random(); if (r < 0.01) { L.money += 250000; change('happy', 25); return '🤑 JACKPOT! Du hast 250.000 € gewonnen!!!'; } if (r < 0.15) { L.money += 20; return '🎉 20 € gewonnen!'; } return '😐 Leider eine Niete.'; } }, { label: '🙅 Nein danke', do: () => '🙅 Kein Los gekauft.' }] },
-  { min: 18, max: 80, icon: '🏖️', text: () => 'Ein Reisebüro bietet dir eine Woche Karibik an: 3.000 €.', choices: [{ label: '✈️ Buchen!', do: () => { L.money -= 3000; change('happy', 15); change('health', 4); return '🏝️ Sonne, Strand und Kokosnüsse!'; } }, { label: '🏠 Zu teuer', do: () => '🏠 Dieses Jahr kein Urlaub.' }] },
-  { min: 18, max: 80, icon: '🙏', text: () => { const f = friendOf(); return `${f ? f.name : 'Ein Kumpel'} fragt, ob du 1.000 € leihen kannst.`; }, if: () => L.money > 1000, choices: [{ label: '🤝 Leihen', do: () => { L.money -= 1000; if (chance(0.6)) { L.money += 1200; return '🤝 Du hast das Geld zurückbekommen, sogar mit 200 € Dankeschön!'; } return '😒 Das Geld hast du nie wiedergesehen.'; } }, { label: '🙅 Lieber nicht', do: () => { const f = friendOf(); if (f) f.rel = clamp(f.rel - 15, 0, 100); return '🙅 Du hast nein gesagt.'; } }] },
-  { min: 18, max: 90, icon: '🔧', text: () => 'Dein Auto macht komische Geräusche!', if: () => L.cars.some(c => c !== 'rad'), choices: [{ label: '🔧 In die Werkstatt (800 €)', do: () => { L.money -= 800; return '🔧 Repariert. Brummt wieder wie neu.'; } }, { label: '🎵 Radio lauter drehen', do: () => { if (chance(0.5)) { L.money -= 3000; return '💥 Motorschaden! Die Reparatur kostet 3.000 €.'; } return '🎵 Hat wohl doch nichts gehabt.'; } }] },
-  { min: 25, max: 90, icon: '📜', text: () => 'Eine Tante, die du kaum kanntest, hat dir etwas vererbt!', if: () => chance(0.3), choices: [{ label: '📜 Brief öffnen', do: () => { const n = pick([5000, 20000, 80000, 300000]); L.money += n; return `💰 Du hast ${euro(n)} geerbt!`; } }] },
-  { min: 18, max: 70, icon: '🏃', text: () => 'In deiner Stadt ist ein Marathon. Machst du mit?', choices: [{ label: '🏃 Mitlaufen', do: () => { if (L.health > 70) { change('popular', 5); change('happy', 8); return '🏅 Du hast es ins Ziel geschafft!'; } change('health', -5); return '🥵 Nach 10 km war Schluss. Puh!'; } }, { label: '📣 Anfeuern', do: () => '📣 Du hast die Läufer angefeuert.' }] },
-  { min: 2, max: 99, icon: '🤒', text: () => 'Dein Haustier ist krank!', if: () => L.pets.length, choices: [{ label: '🩺 Zum Tierarzt (300 €)', do: () => { L.money -= 300; return '🩺 Der Tierarzt hat geholfen. Alles wieder gut!'; } }, { label: '🍲 Selbst pflegen', do: () => { if (chance(0.6)) return '🍲 Mit viel Liebe wieder gesund geworden.'; const p = L.pets[0]; p.life = Math.min(p.life, p.age); return '😟 Es geht ihm noch nicht besser…'; } }] },
-  { min: 4, max: 40, icon: '😠', text: () => { const s = L.people.find(p => p.role === 'Geschwister'); return `Du hast dich mit ${s ? s.name : 'deinem Geschwisterkind'} gestritten.`; }, if: () => L.people.some(p => p.role === 'Geschwister'), choices: [{ label: '🤗 Entschuldigen', do: () => { const s = L.people.find(p => p.role === 'Geschwister'); s.rel = clamp(s.rel + 10, 0, 100); return '🤗 Ihr habt euch wieder vertragen.'; } }, { label: '😤 Beleidigt sein', do: () => { const s = L.people.find(p => p.role === 'Geschwister'); s.rel = clamp(s.rel - 15, 0, 100); return '😤 Ihr redet eine Woche nicht miteinander.'; } }] },
-  { min: 6, max: 99, icon: '🛸', text: () => 'Nachts siehst du komische Lichter am Himmel. Ein UFO?!', if: () => chance(0.3), choices: [{ label: '📸 Foto machen', do: () => { if (chance(0.2)) { L.famous = true; change('popular', 15); return '📰 Dein UFO-Foto ist in allen Zeitungen!'; } return '📸 Leider nur unscharf. War wohl ein Flugzeug.'; } }, { label: '🛌 Weiterschlafen', do: () => '🛌 Du hast weitergeschlafen.' }] },
-  { min: 18, max: 66, icon: '📩', text: () => 'Eine andere Firma bietet dir einen Job mit mehr Geld an!', if: () => L.job, choices: [{ label: '💼 Wechseln (+25 %)', do: () => { L.job.pay = Math.round(L.job.pay * 1.25); L.jobYears = 0; return `💼 Neue Firma! Jetzt verdienst du ${euro(L.job.pay)}.`; } }, { label: '🏢 Bleiben', do: () => { change('happy', 2); return '🏢 Du bleibst bei deinen Kollegen.'; } }] },
-  { min: 18, max: 90, icon: '🌪️', text: () => 'Ein Sturm hat dein Dach beschädigt!', if: () => L.houses.some(h => h !== 'zelt'), choices: [{ label: '🔨 Reparieren (5.000 €)', do: () => { L.money -= 5000; return '🔨 Das Dach ist wieder dicht.'; } }, { label: '🪣 Eimer drunterstellen', do: () => { change('happy', -8); return '🪣 Jetzt tropft es bei jedem Regen. Ploppp.'; } }] },
-  { min: 16, max: 45, icon: '💘', text: () => `Auf einer Party lernst du ${L.newCrush = pick(NAMES)} kennen. Ihr versteht euch super!`, if: () => !L.partner, choices: [{ label: '💌 Nach einem Date fragen', do: () => { if (chance(0.65)) { L.partner = { name: L.newCrush, rel: 70, age: L.age + rnd(-2, 2) }; change('happy', 12); return `💕 ${L.newCrush} hat Ja gesagt! Ihr seid jetzt zusammen.`; } change('happy', -5); return `💔 ${L.newCrush} will lieber nur befreundet sein.`; } }, { label: '😳 Zu schüchtern', do: () => '😳 Vielleicht nächstes Mal…' }] },
-  { min: 20, max: 50, icon: '💍', text: () => `${L.partner.name} macht dir einen Heiratsantrag!`, if: () => L.partner && !L.married && L.partner.rel > 60, choices: [{ label: '💍 JA!', do: () => { L.married = true; L.money -= 8000; change('happy', 20); return `💒 Hochzeit mit ${L.partner.name}! Die Feier kostete 8.000 €.`; } }, { label: '⏳ Noch nicht', do: () => { L.partner.rel -= 10; return '⏳ Ihr wartet noch ein bisschen.'; } }] },
-  { min: 22, max: 44, icon: '🍼', text: () => 'Wollt ihr ein Baby bekommen?', if: () => L.married && L.kids.length < 4, choices: [{ label: '👶 Ja!', do: () => { const k = { name: pick(NAMES), age: 0 }; L.kids.push(k); change('happy', 15); return `👶 ${k.name} ist geboren! Du bist jetzt ${L.kids.length > 1 ? 'wieder ' : ''}Mama oder Papa.`; } }, { label: '⏳ Später', do: () => '⏳ Ihr wartet noch.' }] },
-  { min: 30, max: 99, icon: '🎁', text: () => { const k = L.kids[0]; return `${k.name} hat dir zum Geburtstag ein selbst gemaltes Bild geschenkt!`; }, if: () => L.kids.length, choices: [{ label: '🖼️ Aufhängen', do: () => { change('happy', 8); return '🖼️ Das Bild hängt jetzt im Wohnzimmer.'; } }] },
-  { min: 60, max: 99, icon: '👵', text: () => 'Deine Enkel kommen zu Besuch!', if: () => L.kids.some(k => k.age > 25), choices: [{ label: '🍪 Kekse backen', do: () => { change('happy', 10); return '🍪 Die Enkel lieben deine Kekse.'; } }, { label: '📖 Geschichten erzählen', do: () => { change('happy', 8); return '📖 Alle hören gespannt zu, wie es früher war.'; } }] },
-  { min: 55, max: 99, icon: '🩺', text: () => 'Der Arzt sagt, du solltest mehr auf deine Gesundheit achten.', choices: [{ label: '🥗 Gesünder leben', do: () => { change('health', 8); change('happy', -2); return '🥗 Mehr Gemüse, mehr Spazierengehen.'; } }, { label: '🍰 Ach was', do: () => { change('health', -6); change('happy', 3); return '🍰 Ein Stück Torte schadet doch nicht…'; } }] },
-];
-function talent(what) {
-  if (chance(0.25)) { L.famous = true; L.money += 50000; change('popular', 20); return `🌟 Du hast die Show mit ${what} GEWONNEN! 50.000 € und alle kennen dich!`; }
-  if (chance(0.5)) { change('popular', 6); return `👏 Mit ${what} bist du ins Halbfinale gekommen!`; }
-  change('happy', -5); return `😅 Mit ${what} bist du leider in der ersten Runde rausgeflogen.`;
+// ── Steuerung ───────────────────────────────────────────────────────
+const keys = {}; let joy = null, look = null, actHeld = false;
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; } keys[e.code] = true; if (state !== 'play') return; if (e.code === 'KeyE' || e.code === 'Enter') { e.preventDefault(); actDown(); } if (e.code === 'Space') { e.preventDefault(); jump(); } });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyE' || e.code === 'Enter') actHeld = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; actHeld = false; joy = look = null; });
+$('gl').addEventListener('pointerdown', e => { if (state !== 'play') return; if (touchUI && e.clientX < W * 0.45 && !joy) joy = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; else look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+addEventListener('pointermove', e => { if (joy && joy.id === e.pointerId) { joy.x = e.clientX; joy.y = e.clientY; } if (look && look.id === e.pointerId) { cam.yaw -= (e.clientX - look.x) * 0.007; cam.pitch = clamp(cam.pitch + (e.clientY - look.y) * 0.004, 0.08, 1.1); cam.drag = 1.5; look.x = e.clientX; look.y = e.clientY; } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (joy && joy.id === e.pointerId) joy = null; if (look && look.id === e.pointerId) look = null; actHeld = false; });
+$('act').addEventListener('pointerdown', e => { e.preventDefault(); actDown(); }); $('jump').addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
+$('skip').addEventListener('click', () => { $('skip').blur(); if (state === 'play') ask('🎂', 'Schon Geburtstag feiern?', `Dann springst du gleich weiter${PHASES[S.phase + 1] ? ` und wirst ${PHASES[S.phase + 1].age}` : ''}.`, [['🎉 Ja, feiern!', birthday], ['Noch nicht', closeModal]]); });
+function input() {
+  const k = (a, b) => keys[a] || keys[b] ? 1 : 0; let f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), s = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
+  if (joy) { s = (joy.x - joy.x0) / 48; f = -(joy.y - joy.y0) / 48; }
+  const l = hyp(f, s); return l > 1 ? [f / l, s / l] : [f, s];
 }
-function addFriend() {
-  const used = new Set([L.name, ...L.people.map(p => p.name)]), free = NAMES.filter(n => !used.has(n));
-  // Wenn alle Vornamen vergeben sind, hilft der erste Buchstabe vom Nachnamen
-  const name = free.length ? pick(free) : `${pick(NAMES)} ${pick(SURNAMES)[0]}.`;
-  L.people.push({ name, role: 'Freund', icon: pick(['🧑', '👦', '👧', '🧒']), rel: rnd(55, 80), age: L.age + rnd(-2, 2) });
-  return name;
-}
-const friendOf = () => L.people.filter(p => p.role === 'Freund').sort((a, b) => b.rel - a.rel)[0];
+function jump() { if (P.y === 0 && !ride && S.phase > 0) { P.vy = 5.6; tone(300, 0.12, 'triangle', 0.04, 200); } }
+function actDown() { actHeld = true; if (!spot || state !== 'play') return; if (!spot.hold) { blip(); const f = spot.fn; f(); } }
 
-function nextEvent() {
-  const box = $('event'), card = $('ecard');
-  if (!queue.length) { box.hidden = true; return; }
-  const e = queue[0];
-  if (e.end) { showEnd(); return; }
-  card.innerHTML = `<div class="big">${e.icon}</div><p>${e.text()}</p><div class="choices"></div>`;
-  const ch = card.querySelector('.choices');
-  for (const c of e.choices) {
-    if (c.ok && !c.ok()) continue;
-    const b = document.createElement('button'); b.textContent = c.label;
-    b.onclick = () => { const r = c.do(); queue.shift(); if (r) write(r, /🎉|🥇|💯|🌟|🤑|💰|💕|👏|🏅|📈|💒|👶|🎓/.test(r) ? 'good' : /😬|💔|💥|🦴|😒|🤒|💸|😟/.test(r) ? 'bad' : ''); save(); render(); nextEvent(); };
-    ch.appendChild(b);
+// ── Was man wo machen kann ──────────────────────────────────────────
+function goIn(id) { P.room = id; const R = ROOMS[id]; P.x = R.door.x; P.z = R.door.z - 0.8; P.yaw = PI; cam.yaw = PI; camAt = null; follow = []; tone(500, 0.1, 'triangle', 0.05, -150); }
+function goOut() { const p = place(P.room); P.room = null; P.x = p.door.x; P.z = p.door.z + p.dir * 3; P.yaw = p.dir > 0 ? 0 : PI; cam.yaw = P.yaw; camAt = null; follow = []; tone(400, 0.1, 'triangle', 0.05, 150); }
+function spots() {
+  const L = [], add = (x, z, r, label, fn, o = {}) => L.push({ x, z, r, label, fn, ...o });
+  const once = (k, f) => () => { if (S.pc[k] && time - S.pc[k] < 25) { say('Das hast du gerade erst gemacht.', 2); return; } S.pc[k] = time || 0.1; f(); };
+  if (P.room) {
+    const R = ROOMS[P.room], base = S.phase === 0;
+    if (base) {
+      if (!S.pc.teddy) add(R.x - 3.4, R.z + 0.6, 1.4, '🧸 Teddy knuddeln', () => { S.pc.teddy = 1; gain('happy', 8); good(); say('🧸 Dein Teddy ist soooo weich!'); });
+      if (!S.pc.klotz) add(R.x + 3.3, R.z - 2.5, 1.5, '🧱 Turm umwerfen', () => { S.pc.klotz = 1; gain('smart', 6); good(); confetti(R.x + 3.3, 0.8, R.z - 2.5, 20); say('🧱 Bumm! Und nochmal!'); });
+      if (!S.pc.mama) add(R.x + 4.6, R.z - 0.6, 1.5, '👩 Zu Mama', () => { S.pc.mama = 1; gain('happy', 10); good(); say('👩 „Na, mein kleiner Schatz!“ Dein erstes Wort: „Mama!“'); });
+      add(R.door.x, R.door.z, 1.2, '🚪 Noch zu klein', () => say('🚪 Du kommst noch nicht an die Türklinke!'));
+      return L;
+    }
+    add(R.door.x, R.door.z, 1.3, '🚪 Rausgehen', goOut);
+    add(R.x - 4.2, R.z - 3.4, 1.5, '🛏️ Ausschlafen', once('bed', () => { gain('fit', 5); gain('happy', 4); say('😴 Gut geschlafen! Du fühlst dich fit.'); tone(300, 0.6, 'sine', 0.05, -100); }));
+    add(R.x, R.z - 4, 1.4, '📺 Fernsehen', once('tv', () => { gain('happy', 6); say('📺 Deine Lieblingsserie! Glück +6'); }));
+    add(R.x + 5.8, R.z - 1.6, 1.5, '🍝 Kochen', once('cook', () => { gain('fit', 3); gain('happy', 5); say(family().length ? '🍝 Ihr esst alle zusammen. Lecker!' : '🍝 Nudeln mit Tomatensoße. Lecker!'); }));
+    if (P.room !== 'eltern' && S.married && S.kids.length < 3 && S.phase >= 3 && S.phase <= 5) add(R.x - 5, R.z + 2, 1.5, '🍼 Baby bekommen', () => { if (S.pc.baby) { say('🍼 Erstmal ist euer Baby dran. Nach dem Geburtstag vielleicht nochmal!'); return; } const k = { ...newPerson(1, Math.random() < 0.5 ? S : S.people[S.partner]), name: pick(NAMES) }; const kid = { name: k.name, age: 1, skin: k.skin, hair: k.hair, shirt: pick(SHIRTS), pants: k.pants, long: k.long }; S.kids.push(kid); S.pc.baby = 1; S.log.push(`👶 ${kid.name} wird geboren`); gain('happy', 20); good(); confetti(P.x, 1.5, P.z); say(`👶 Willkommen auf der Welt, ${kid.name}!`, 4); save(); });
+    return L;
   }
-  box.hidden = false;
+  if (ride) { add(P.x, P.z, 9, '🚪 Aussteigen', () => { const c = ride; ride = null; S.park = { id: c.id, x: P.x, z: P.z, yaw: P.yaw }; P.x += Math.cos(P.yaw) * 1.7; P.z -= Math.sin(P.yaw) * 1.7; collide(P, 0.4); }, { low: true }); }
+  if (shift) {
+    if (shift.kind === 'go' || shift.kind === 'hold') for (const q of shift.q) if (!q.done) add(q.x, q.z, 2.6, shift.kind === 'go' ? '🍕 Pizza abgeben' : job().verb, () => taskDone(q), { hold: shift.kind === 'hold', q });
+    return L;
+  }
+  const D = (id, label, fn) => { const p = place(id); add(p.door.x, p.door.z, 2.3, label, fn); };
+  D('eltern', '🚪 Zu Mama und Papa', () => goIn('eltern')); D('schule', adult() ? '📚 Etwas Neues lernen' : '📚 In die Schule gehen', quiz); D('rathaus', '🏛️ Ins Rathaus', townHall); D('autohaus', '🚗 Fahrzeuge anschauen', shop);
+  add(-12, 14.6, 2, '🍦 Eis kaufen (5 €)', once('ice', () => { if (S.money < 5) { say('🍦 Du hast kein Geld dabei.'); S.pc.ice = 0; return; } S.money -= 5; gain('happy', 7); say('🍦 Mmmh, Erdbeere! Glück +7'); good(); }));
+  for (const p of PLACES) if (p.price) { if (S.houses.includes(p.id)) D(p.id, `🚪 ${p.name} betreten`, () => goIn(p.id)); else D(p.id, `💰 Kaufen: ${euro(p.price)}`, () => buyHouse(p)); }
+  const j = job(); if (j && !old()) { const at = j.at ? place(j.at).door : { x: FIELD.x, z: FIELD.z - 14 }; add(at.x, at.z, 2.6, `${j.icon} Arbeit starten (${euro(j.pay)})`, startShift); }
+  if (!ride && S.park) add(S.park.x, S.park.z, 2.8, `${CARS.find(c => c.id === S.park.id).icon} Einsteigen`, () => { ride = { ...CARS.find(c => c.id === S.park.id), v: 0, st: 0 }; P.x = S.park.x; P.z = S.park.z; P.yaw = S.park.yaw; S.park = null; });
+  if (!ride) for (const n of npcs) if (n.i !== S.partner && n.cool <= 0) add(n.x, n.z, 2.3, `💬 ${n.p.name} ansprechen`, () => talk(n), { npc: n });
+  return L;
 }
-function showEnd() {
-  const card = $('ecard'), h = house();
-  const kids = L.kids.length, friends = L.people.filter(p => p.role === 'Freund').length;
-  card.innerHTML = `<div class="big">🕊️</div><p><b>${L.name} ${L.sur}</b> wurde <b>${L.age} Jahre</b> alt.</p>
-    <p style="text-align:left;font-size:0.95rem">
-    💰 Geld: ${euro(L.money)}<br>
-    ${L.bestJob ? `${L.bestJob.icon} Bester Job: ${L.bestJob.name}<br>` : ''}
-    ${h ? `${h.icon} Zuhause: ${h.name}<br>` : ''}
-    ${L.cars.length ? `🚗 Fahrzeuge: ${L.cars.map(id => CARS.find(c => c.id === id).icon).join(' ')}<br>` : ''}
-    ${L.married ? `💍 Verheiratet mit ${L.partner.name}<br>` : ''}
-    ${kids ? `👶 ${kids} Kind${kids > 1 ? 'er' : ''}<br>` : ''}
-    🤝 ${friends} Freunde${L.famous ? '<br>🌟 Berühmt!' : ''}<br>
-    ⭐ <b>Punkte: ${L.score}</b></p>
-    <div class="choices"><button id="again">👶 Neues Leben</button></div>`;
-  $('event').hidden = false;
-  $('again').onclick = () => { localStorage.removeItem(SAVE_KEY); queue = []; $('event').hidden = true; showStart(); };
+// Fenster mit Bild, Text und Knöpfen; die Zeit steht solange still
+function ask(big, title, text, choices, html = '') {
+  state = 'modal'; actHeld = false; for (const k in keys) keys[k] = false; joy = null;
+  $('card').innerHTML = `<div class="big">${big}</div><h2>${title}</h2><p>${text}</p>${html}<div class="c"></div>`;
+  for (const [t, f, off, x] of choices) { const b = document.createElement('button'); b.innerHTML = t; b.disabled = !!off; if (x || f === closeModal) b.className = 'x'; b.onclick = () => { blip(); f(); }; $('card').lastChild.appendChild(b); }
+  $('modal').hidden = false; $('card').scrollTop = 0;
+}
+function closeModal() { $('modal').hidden = true; state = 'play'; if (S) hud(); }
+const done = (t, d) => { closeModal(); say(t, d); };
+
+// Schule: fünf Rechenaufgaben
+function quiz() {
+  let i = 0, right = 0; const lvl = S.phase;
+  const next = () => {
+    if (i++ === 5) { S.school++; S.pc.school = 1; gain('smart', right * 4 + 2); if (!adult()) pay(50); good(); done(`📚 ${right} von 5 richtig! Schlau +${right * 4 + 2}${adult() ? '' : ', 50 € Taschengeld'}`, 4); save(); return; }
+    let a, b, t, r; if (lvl === 1) { a = ri(3, 20); b = ri(2, 15); if (Math.random() < 0.4 && a > b) { t = `${a} − ${b}`; r = a - b; } else { t = `${a} + ${b}`; r = a + b; } } else { a = ri(3, 10); b = ri(3, 10); if (Math.random() < 0.35) { t = `${a * b} : ${a}`; r = b; } else { t = `${a} × ${b}`; r = a * b; } }
+    const set = new Set([r]); while (set.size < 3) set.add(Math.max(0, r + pick([-10, -3, -2, -1, 1, 2, 3, 10])));
+    ask('🏫', `${t} = ?`, `Aufgabe ${i} von 5`, [...set].sort(() => Math.random() - 0.5).map(v => [String(v), () => { if (v === r) { right++; tone(880, 0.15, 'triangle', 0.06); } else { bad(); say(`Richtig wäre ${r}.`, 1.6); } next(); }]));
+  }; next();
+}
+function talk(n) {
+  const p = n.p, kid = p.age < 18; n.wait = 3;
+  const T3 = [['😂 Witz erzählen', 'Witze'], ['🌟 Etwas Nettes sagen', 'nette Worte'], [kid ? '🎮 Spielen gehen' : '⚽ Über Fußball reden', kid ? 'Spielen' : 'Fußball']];
+  const ans = i => () => { const top = i === p.fav, was = p.hearts; p.hearts = Math.min(10, p.hearts + (top ? 2 : 1)); n.cool = 5; gain('happy', top ? 5 : 3); tone(top ? 900 : 600, 0.2, 'triangle', 0.06, 200); puff(n.x, 2, n.z, '#ff5a8a', 5);
+    if (was < 3 && p.hearts >= 3) { S.pc.friend = 1; S.log.push(`🤝 ${p.name} wird dein Freund oder deine Freundin`); good(); done(`🤝 ${p.name} und du seid jetzt befreundet!`, 3.5); } else done(top ? `😍 ${p.name} mag ${T3[i][1]} total! ❤️❤️` : `🙂 ${p.name} freut sich. ❤️`); };
+  const ch = T3.map((t, i) => [t[0], ans(i)]);
+  if (adult() && p.age >= 25 && Math.abs(p.age - age()) <= 10 && S.partner < 0 && p.hearts >= 4) ch.push(['💕 Wollen wir zusammen sein?', () => { S.partner = n.i; S.pc.love = 1; p.age = age(); p.hearts = 10; gain('happy', 18); S.log.push(`💕 Du verliebst dich in ${p.name}`); good(); confetti(n.x, 1.5, n.z); done(`💕 ${p.name} sagt JA! Ihr seid jetzt ein Paar.`, 4); follow = []; save(); }]);
+  ch.push(['Tschüss!', () => { n.cool = 4; closeModal(); }, false, true]);
+  ask(p.age < 18 ? '🧒' : p.age > 62 ? '🧓' : '🧑', `${p.name}, ${p.age} Jahre`, '❤️'.repeat(Math.min(10, p.hearts)) + (p.hearts >= 3 ? ' befreundet' : p.hearts ? '' : 'Ihr kennt euch noch nicht.'), ch);
+}
+function townHall() {
+  const ch = [];
+  if (S.partner >= 0 && !S.married) ch.push([`💍 ${S.people[S.partner].name} heiraten<br><small>Feier: 5.000 €</small>`, () => { S.money -= 5000; S.married = true; S.pc.marry = 1; gain('happy', 25); S.log.push(`💍 Hochzeit mit ${S.people[S.partner].name}`); birthdaySong(); confetti(P.x, 2, P.z, 140); done('💒 Ihr habt geheiratet! Herzlichen Glückwunsch!', 5); save(); }, S.money < 5000]);
+  if (S.phase < 2) { ask('🏛️', 'Rathaus', 'Hier gibt es Jobs, aber erst ab 16. Geh erstmal in die Schule!', [['OK', closeModal]]); return; }
+  if (old()) { ask('🏛️', 'Rathaus', 'Du bist in Rente und musst nicht mehr arbeiten. 🏖️', [...ch, ['Tschüss!', closeModal]]); return; }
+  for (const j of JOBS) {
+    const need = []; if (j.min && S.phase < j.min) need.push('ab 25 Jahren'); if (j.max && S.phase > j.max) need.push('nur bis 45'); if ((j.smart || 0) > S.smart) need.push(`🧠 ${j.smart}`); if ((j.fit || 0) > S.fit) need.push(`💪 ${j.fit}`); if ((j.goals || 0) > S.goals) need.push(`⚽ ${j.goals} Tore`);
+    ch.push([`${j.icon} ${j.name}: ${euro(j.pay)}<br><small>${S.job === j.id ? 'Das ist dein Job' : need.length ? 'Du brauchst noch: ' + need.join(', ') : 'Du kannst sofort anfangen!'}</small>`, () => { S.job = j.id; S.pc.job = 1; gain('happy', 8); S.log.push(`${j.icon} Neuer Job: ${j.name}`); good(); done(`${j.icon} Du bist jetzt ${j.id === 'feuer' || j.id === 'polizei' ? 'bei der ' : ''}${j.name}! Geh ${j.at ? 'zu: ' + place(j.at).name : 'zum Sportplatz'}`, 4.5); save(); }, need.length || S.job === j.id]);
+  }
+  ch.push(['Tschüss!', closeModal]); ask('🏛️', 'Rathaus', `Welchen Job willst du? Du hast 🧠 ${S.smart}, 💪 ${S.fit} und ⚽ ${S.goals} Tore.`, ch);
+}
+function shop() {
+  ask('🚗', 'Autohaus', `Du hast ${euro(S.money)}.`, [...CARS.map(c => { const own = S.cars.includes(c.id), young = S.phase < c.min; return [`${c.icon} ${c.name}${own ? '' : ': ' + euro(c.price)}<br><small>${own ? 'Gehört dir: hier abholen' : young ? 'erst ab ' + PHASES[c.min].age : S.money < c.price ? 'zu teuer' : 'Kaufen'}</small>`, () => {
+    if (!own) { S.money -= c.price; S.cars.push(c.id); S.pc.car = 1; gain('happy', 10); S.log.push(`${c.icon} Gekauft: ${c.name}`); good(); }
+    ride = null; const A = place('autohaus'); S.park = { id: c.id, x: A.x, z: A.z + 12.5, yaw: PI / 2 }; done(`${c.icon} Steht vor der Tür. Steig ein!`, 3.5); save();
+  }, !own && (young || S.money < c.price)]; }), ['Tschüss!', closeModal]]);
+}
+function buyHouse(p) {
+  if (!adult()) { say('🏠 Ein eigenes Haus gibt es ab 25.'); return; }
+  ask(p.icon, p.name, `Kostet ${euro(p.price)}. Du hast ${euro(S.money)}.`, [['🔑 Kaufen', () => { S.money -= p.price; S.houses.push(p.id); S.pc.house = 1; gain('happy', p.joy); S.log.push(`${p.icon} Gekauft: ${p.name}`); good(); confetti(P.x, 2, P.z, 80); done(`🔑 Das gehört jetzt dir: ${p.name}! Geh rein!`, 4); save(); }, S.money < p.price], ['Lieber nicht', closeModal]]);
 }
 
-// ── Fenster: Schule & Job, Besitz, Leute, Machen ────────────────────
-function row(icon, title, sub, btn) {
-  return `<div class="row"><div class="ic">${icon}</div><div class="tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${btn || ''}</div>`;
+// ── Arbeiten ────────────────────────────────────────────────────────
+function startShift() {
+  const j = job();
+  if (j.kind === 'bugs') { bugs(); return; }
+  if (ride && j.kind !== 'go') { const c = ride; ride = null; S.park = { id: c.id, x: P.x, z: P.z, yaw: P.yaw }; }
+  shift = { kind: j.kind, q: [], n: j.n, t: j.kind === 'goals' ? 60 : 0, g: 0 }; say(`${j.icon} ${j.todo}`, 4);
+  if (j.kind === 'go' || j.kind === 'hold') {
+    const L = j.id === 'arzt' ? npcs.filter(n => n.i !== S.partner).map(n => { const [x, z] = loopPt(n.b, n.s); return { x, z }; }) : PLACES.filter(p => (p.id[0] === 'n' || p.price || p.id === 'eltern')).map(p => ({ x: p.door.x, z: p.door.z, hx: p.x, hz: p.z, h: p.h, dir: p.dir }));
+    L.sort((a, b) => hyp(a.x - P.x, a.z - P.z) - hyp(b.x - P.x, b.z - P.z)); const near = L.slice(0, 7).sort(() => Math.random() - 0.5).slice(0, j.n);
+    shift.q = near.map(q => ({ ...q, hp: 1.6, who: newPerson(ri(20, 70)) }));
+  }
+  if (j.kind === 'catch') newThief();
 }
-const btn = (label, act, ok = true, cls = '') => `<button class="act ${cls}" data-a="${act}" ${ok ? '' : 'disabled'}>${label}</button>`;
-function openPanel(p) {
-  if (!L || !L.alive) return;
-  const s = $('sheet'); let h = '';
-  const once = k => !L.done[k];
-  if (p === 'job') {
-    h += `<h2>💼 Schule &amp; Job <button class="close" data-a="close">✕</button></h2>`;
-    h += row('🎓', 'Abschluss: ' + EDU[L.edu], L.school ? `Du gehst auf die ${L.school}.` : L.study ? `Noch ${L.study.left} Jahr(e) ${L.study.kind === 'uni' ? 'Studium' : 'Ausbildung'}.` : '');
-    if (L.job) { const j = JOBS.find(j => j.id === L.job.id); h += row(j.icon, j.name, `${euro(L.job.pay)} im Jahr · seit ${L.jobYears} Jahren`, btn('Kündigen', 'quit', true, 'red')); }
-    if (L.retired) h += row('🏖️', 'In Rente', `${euro(L.pension || 0)} Rente im Jahr`);
-    if (!L.study && !L.school && adult() && !L.retired) {
-      if (L.edu >= 3) h += row('🎓', 'Studium beginnen', '4 Jahre an der Uni, danach Top-Jobs', btn('Starten', 'uni', !L.job));
-      if (L.edu >= 1) h += row('🔧', 'Ausbildung beginnen', '3 Jahre, 11.000 € Lohn im Jahr', btn('Starten', 'aus', !L.job));
-      h += `<h3>Jobs</h3>`;
-      for (const j of JOBS) {
-        const need = [];
-        if (j.edu) need.push(EDU[j.edu]);
-        if (j.smart) need.push(`🧠 ${j.smart}`);
-        if (j.health) need.push(`❤️ ${j.health}`);
-        if (j.sport) need.push(`${j.sport} Jahre Sport`);
-        if (j.popular) need.push(`⭐ ${j.popular}`);
-        if (j.maxAge) need.push(`bis ${j.maxAge} Jahre`);
-        const ok = canDo(j);
-        h += row(j.icon, j.name, `${euro(j.pay)} im Jahr${need.length ? ' · braucht: ' + need.join(', ') : ''}`, L.job && L.job.id === j.id ? '' : btn('Bewerben', 'apply:' + j.id, ok && !L.job && once('apply')));
-      }
-      if (!once('apply')) h += `<p style="font-size:0.85rem;opacity:0.7">Du hast dich gerade erst beworben. Versuch es nach dem nächsten Geburtstag wieder!</p>`;
-    } else if (!adult()) {
-      h += `<p style="margin-top:10px">Jobs gibt es ab 18. Bis dahin: lernen, lernen, lernen! 📚 ${L.age >= 13 ? 'Unter „Machen“ kannst du Zeitungen austragen.' : ''}</p>`;
+function newThief() { const b = pick(BLOCKS.filter(b => { const d = hyp(b[0] - P.x, b[1] - P.z); return d > 20 && d < 60; })) || BLOCKS[4]; shift.thief = { b, s: rnd(0, 150), ph: 0, p: { ...newPerson(30), shirt: '#222222', pants: '#333333', hat: '#111111' } }; const [x, z, y] = loopPt(b, shift.thief.s); Object.assign(shift.thief, { x, z, yaw: y }); }
+function taskDone(q) { q.done = true; hold = 0; tone(880, 0.15, 'triangle', 0.06); confetti(q.x, 1.5, q.z, 14); const left = shift.q.filter(q => !q.done).length; if (left) say(`👍 Super! Noch ${left}.`, 2); else endShift(1); }
+function endShift(part) {
+  const j = job(), n = Math.round(j.pay * part); shift = null; S.shifts++; S.pc.shift = (S.pc.shift || 0) + 1; pay(n); gain('happy', 3); if (part >= 1) { good(); confetti(P.x, 1.5, P.z, 40); }
+  say(`${j.icon} ${part >= 1 ? 'Feierabend! Super gearbeitet!' : 'Feierabend!'} +${euro(n)}`, 4); save();
+}
+function bugs() {
+  let left = 6; const t0 = performance.now();
+  const round = () => { const k = ri(0, 11); ask('💻', 'Finde den Käfer!', `Noch ${left}`, [], `<div class="grid">${Array.from({ length: 12 }, (_, i) => `<button data-i="${i}">${i === k ? '🐛' : pick(['📄', '🗂️', '🔌', '💾', '🖱️', '🍃'])}</button>`).join('')}</div>`);
+    $('card').querySelectorAll('[data-i]').forEach(b => { b.onpointerdown = () => { if (+b.dataset.i !== k) { bad(); return; } tone(900, 0.1, 'triangle', 0.06); if (--left) round(); else { closeModal(); const s = (performance.now() - t0) / 1000; gain('smart', 1); endShift(s < 15 ? 1.2 : 1); } }; }); };
+  round();
+}
+
+// ── Fußball ─────────────────────────────────────────────────────────
+function resetBall() { ball = { x: FIELD.x, y: 0.4, z: FIELD.z, vx: 0, vy: 0, vz: 0, r: 0, wait: 0 }; }
+function ballStep(dt) {
+  const b = ball, L = FIELD; if (b.wait > 0) { b.wait -= dt; if (b.wait <= 0) resetBall(); }
+  const d = hyp(b.x - P.x, b.z - P.z); if (!P.room && d < 0.95 && b.y < 1.4 && b.wait <= 0 && !ride) { const v = P.mv ? 13 : 3, a = P.mv ? P.yaw + angDiff(P.yaw, Math.atan2(b.x - P.x, b.z - P.z)) * 0.35 : Math.atan2(b.x - P.x, b.z - P.z); b.vx = Math.sin(a) * v; b.vz = Math.cos(a) * v; b.vy = P.mv ? 2.6 : 0.5; tone(160, 0.08, 'triangle', 0.09, -60); }
+  b.vy -= 14 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; if (b.y < 0.38) { b.y = 0.38; b.vy = Math.abs(b.vy) > 1 ? -b.vy * 0.5 : 0; const f = Math.exp(-1.1 * dt); b.vx *= f; b.vz *= f; } b.r += hyp(b.vx, b.vz) * dt * 2.4;
+  const gx = Math.abs(b.x - L.x) - L.w / 2, inG = Math.abs(b.z - L.z) < 3;
+  if (gx > 0 && inG && b.y < 2.6) { if (b.wait <= 0) { b.wait = 1.6; S.goals++; S.pc.goals = (S.pc.goals || 0) + 1; gain('fit', 3); gain('happy', 2); good(); confetti(b.x, 1.5, b.z, 40); if (shift && shift.kind === 'goals') { shift.g++; if (shift.g >= shift.n) { endShift(1); return; } } say(`⚽ TOOOR! Das war Tor Nummer ${S.goals}.`, 2); } if (gx > 1.3) { b.x = L.x + Math.sign(b.x - L.x) * (L.w / 2 + 1.3); b.vx *= -0.2; } }
+  else if (gx > 0.5) { b.x = L.x + Math.sign(b.x - L.x) * (L.w / 2 + 0.5); b.vx *= -0.7; }
+  if (Math.abs(b.z - L.z) > L.d / 2 + 0.5) { b.z = L.z + Math.sign(b.z - L.z) * (L.d / 2 + 0.5); b.vz *= -0.7; }
+}
+
+// ── Ziele: Was kann ich in diesem Alter tun? ────────────────────────
+function goals() {
+  const c = S.pc, door = id => place(id).door, R = ROOMS.eltern, L = [], g = (t, ok, at) => L.push({ t, ok: !!ok, at });
+  const person = () => npcs.filter(n => n.i !== S.partner && n.p.hearts < 10 && (!adult() || n.p.age >= 25 && Math.abs(n.p.age - age()) <= 10)).sort((a, b) => b.p.hearts - a.p.hearts || hyp(a.x - P.x, a.z - P.z) - hyp(b.x - P.x, b.z - P.z))[0];
+  if (S.phase === 0) { g('🧸 Teddy knuddeln', c.teddy, { x: R.x - 3.4, z: R.z + 0.6 }); g('🧱 Turm umwerfen', c.klotz, { x: R.x + 3.3, z: R.z - 2.5 }); g('👩 Zu Mama krabbeln', c.mama, { x: R.x + 4.6, z: R.z - 0.6 }); return L; }
+  if (S.phase <= 2) g('📚 In die Schule gehen', c.school, door('schule'));
+  if (S.phase === 1) { g(`⚽ Tore schießen (${Math.min(3, c.goals || 0)}/3)`, c.goals >= 3, ball); g('🤝 Einen Freund finden', c.friend, person()); }
+  if (S.phase >= 2 && !old()) { if (!S.job || c.job) g('💼 Job im Rathaus holen', S.job, door('rathaus')); const j = job(); if (j) g('💶 Arbeiten gehen', c.shift, j.at ? door(j.at) : { x: FIELD.x, z: FIELD.z - 14 }); }
+  if (S.phase === 2) g('🚲 Fahrrad kaufen', S.cars.length, door('autohaus'));
+  if (S.phase >= 3) {
+    if (S.partner < 0 || c.love) g('💕 Jemanden kennenlernen', S.partner >= 0, person()); else if (!S.married || c.marry) g('💍 Heiraten (5.000 €)', S.married, door('rathaus'));
+    else if (S.phase <= 5 && S.houses.length && (!S.kids.length || c.baby)) g('🍼 Zu Hause: Baby bekommen', S.kids.length, door(S.houses.at(-1)));
+    const h = PLACES.filter(p => p.price && !S.houses.some(q => place(q).price >= p.price))[0]; if (c.house) g('🏠 Haus gekauft', true); else if (h) g(`🏠 ${h.name} (${euro(h.price)})`, false, h.door);
+    if (S.phase === 3) g('🚗 Auto kaufen', S.cars.some(x => x !== 'rad'), door('autohaus'));
+    if (S.phase >= 6) { g('⚽ Fit bleiben: 2 Tore', c.goals >= 2, ball); g('🍦 Eis essen im Park', c.ice, { x: -12, z: 14.6 }); }
+  }
+  return L.slice(0, 4);
+}
+
+// ── Geburtstag ──────────────────────────────────────────────────────
+function birthday() {
+  const from = age(); if (S.phase === PHASES.length - 1) { theEnd(); return; }
+  if (shift) shift = null;
+  S.phase++; S.t = 0; S.bonus = false; const years = age() - from, lines = [];
+  for (const p of [...S.people, ...S.kids]) p.age += years;
+  if (S.partner >= 0) S.people[S.partner].age = age();
+  // Wer sehr alt ist, zieht weg, und jemand Neues kommt in die Stadt
+  S.people.forEach((p, i) => { if (p.age > 88 && i !== S.partner) Object.assign(p, newPerson(ri(20, 40)), { hearts: 0 }); });
+  if (S.phase >= 4) { const j = JOBS.find(j => j.id === S.job); if (S.phase >= 7) { if (S.phase === 7) S.pension = j ? j.pay * 2 : 8000; S.job = null; pay(S.pension || 8000); lines.push(`🏖️ Rente: +${euro(S.pension || 8000)}`); } else if (j) { pay(j.pay * 2); lines.push(`💶 Gehalt aus ${years} Jahren: +${euro(j.pay * 2)}`); } }
+  if (S.job === 'profi' && S.phase > 5) { S.job = null; lines.push('⚽ Deine Zeit als Fußball-Profi ist vorbei. Such dir einen neuen Job!'); }
+  if (S.phase > 5) gain('fit', -8); if (S.phase === 1) { S.money += 50; }
+  S.pc = {}; if (S.phase === 1) { const R = ROOMS.eltern; P.x = R.x; P.z = R.z; }
+  spawnNpcs(); birthdaySong(); confetti(P.x, 2, P.z, 120); save();
+  ask('🎂', `Alles Gute! Du bist jetzt ${age()}!`, `${ph().news}${lines.length ? '<br><br>' + lines.join('<br>') : ''}`, [['🎉 Weiter geht’s!', closeModal]]);
+}
+function theEnd() {
+  const a = 86 + Math.round((S.fit + S.happy) / 14), fr = S.people.filter(p => p.hearts >= 3).length;
+  const score = Math.round(S.happy * 10 + S.smart * 5 + S.fit * 3 + fr * 60 + (S.married ? 250 : 0) + S.kids.length * 200 + S.houses.length * 150 + S.cars.length * 60 + S.goals * 10 + S.shifts * 20 + Math.sqrt(Math.max(0, S.money)));
+  let best = 0; try { best = +localStorage.getItem(BEST) || 0; if (score > best) localStorage.setItem(BEST, score); localStorage.removeItem(SAVE); } catch (e) {}
+  const O = S, ch = O.kids.map(k => [`👶 Als ${esc(k.name)} weiterspielen<br><small>Du erbst ${euro(Math.max(0, O.money) / 4)}</small>`, () => { newLife(k.name, Math.max(0, LOOKS.findIndex(l => l.skin === k.skin && l.hair === k.hair)), Math.round(Math.max(0, O.money) / 4)); say(`👶 Hallo ${k.name}! Ein neues Leben beginnt.`, 4); }]);
+  $('ui').hidden = true;
+  ask('🕊️', `${esc(S.name)} wurde ${a} Jahre alt`, `Was für ein Leben!<br>⭐ <b>${score.toLocaleString('de-DE')} Punkte</b>${score > best ? ' 🏆 Neuer Rekord!' : ''}`, [...ch, ['🌍 Neues Leben', showStart]], `<div style="text-align:left;font-weight:600;font-size:0.9rem;line-height:1.55;margin-bottom:10px">${S.log.map(esc).join('<br>')}${S.log.length ? '<br>' : ''}🤝 Freunde: ${fr} · ⚽ ${S.goals} Tore · 💶 ${euro(S.money)}</div>`);
+  state = 'end';
+}
+
+// ── Ablauf ──────────────────────────────────────────────────────────
+let saveT = 0, goalT = 0, GL = [];
+function update(dt) {
+  time += dt; if (msgT > 0 && (msgT -= dt) <= 0) $('msg').style.opacity = 0;
+  for (const p of parts) { p.vy -= p.g * dt; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; p.life -= dt; } if (parts.length) parts = parts.filter(p => p.life > 0);
+  if (state !== 'play') return;
+  S.t += dt; if (S.t >= ph().time + (shift ? 45 : 0)) { birthday(); return; }
+  if ((saveT += dt) > 10) { saveT = 0; save(); }
+  const [f, s] = input();
+  if (ride) driveStep(dt, f, s);
+  else {
+    const sp = [1.9, 6, 6.8, 7, 7, 6.8, 6.2, 5.2, 4.2][S.phase] * (P.room && S.phase ? 0.6 : 1), l = hyp(f, s);
+    P.mv = l > 0.12;
+    if (P.mv) {
+      const a = cam.yaw + Math.atan2(-s, f), before = [P.x, P.z]; P.yaw += angDiff(P.yaw, a) * Math.min(1, dt * 11); P.x += Math.sin(a) * sp * l * dt; P.z += Math.cos(a) * sp * l * dt; P.ph += dt * sp * 1.75 / sizeOf(age());
+      const df = angDiff(cam.yaw, P.yaw); if (cam.drag <= 0 && !look && Math.abs(df) < 2.5) cam.yaw += df * dt * 1.1;
+    }
+    P.vy -= 15 * dt; P.y = Math.max(0, P.y + P.vy * dt); if (P.y === 0) P.vy = 0; collide(P, 0.4);
+  }
+  if (cam.drag > 0 && !look) cam.drag -= dt;
+  npcStep(dt); ballStep(dt);
+  if (state !== 'play') return;
+  if (shift) shiftStep(dt);
+  // nächste Sache, die man hier machen kann
+  let best = null, bd = 1e9; for (const q of spots()) { const d = hyp(q.x - P.x, q.z - P.z) + (q.low ? 8 : 0) + (q.npc ? 0.6 : 0); if (d < q.r + (q.low ? 9 : 0) && d < bd) { best = q; bd = d; } }
+  spot = best; const b = $('act'); b.hidden = !spot;
+  if (spot) {
+    const t = spot.label + (touchUI ? '' : ' · E'); if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = esc(t) + '<i></i>'; }
+    if (spot.hold) { const q = spot.q; if (actHeld) { q.hp -= dt; if (S.job === 'feuer') { for (let i = 0; i < 2; i++) { const k = Math.random(); parts.push({ x: P.x + (q.x - P.x) * k, y: 1.2 + k * 1.5, z: P.z + (q.hz - P.z) * k, vx: 0, vy: 1, vz: 0, life: 0.25, g: 4, s: 0.1, c: '#8fd8ff' }); } } else if (Math.random() < 0.3) puff(q.x, 1, q.z, '#7dffa0'); } b.lastChild.style.width = (1 - q.hp / 1.6) * 100 + '%'; if (q.hp <= 0) taskDone(q); } else b.lastChild.style.width = 0;
+  }
+  if ((goalT -= dt) <= 0) { goalT = 0.25; hud(); }
+}
+function driveStep(dt, f, s) {
+  const c = ride, bike = c.id === 'rad', top = CARS.find(x => x.id === c.id).v;
+  const acc = f > 0 ? (c.v < 0 ? 26 : 9 + c.v * 0.1) * f : f < 0 ? (c.v > 0 ? 26 : 7) * f : -Math.sign(c.v) * Math.min(Math.abs(c.v) / dt, 5);
+  c.v = clamp(c.v + acc * dt, -5, top);
+  c.st += (-s - c.st) * Math.min(1, dt * 8); P.yaw += c.st * dt * clamp(c.v / 5, -1, 1) * (2.3 - Math.abs(c.v) * 0.035); P.x += Math.sin(P.yaw) * c.v * dt; P.z += Math.cos(P.yaw) * c.v * dt; P.mv = Math.abs(c.v) > 0.5; P.ph += c.v * dt; P.y = 0;
+  const fr = { x: P.x + Math.sin(P.yaw) * (bike ? 0.4 : 1.1), z: P.z + Math.cos(P.yaw) * (bike ? 0.4 : 1.1) }, x0 = fr.x, z0 = fr.z; if (collide(fr, bike ? 0.4 : 0.95) || collide(P, bike ? 0.4 : 0.95)) { P.x += fr.x - x0; P.z += fr.z - z0; if (Math.abs(c.v) > 6) tone(90, 0.2, 'triangle', 0.1, -40); c.v *= Math.exp(-6 * dt); }
+  // Leute springen zur Seite
+  for (const n of npcs) if (n.i !== S.partner && hyp(n.x - P.x, n.z - P.z) < 2.2) { const a = Math.atan2(n.x - P.x, n.z - P.z); n.x += Math.sin(a) * dt * 14; n.z += Math.cos(a) * dt * 14; n.wait = 1; }
+  if (cam.drag <= 0 && !look) cam.yaw += angDiff(cam.yaw, P.yaw) * Math.min(1, dt * 3);
+}
+function shiftStep(dt) {
+  if (shift.kind === 'goals') { shift.t -= dt; if (shift.t <= 0) endShift(shift.g / shift.n); return; }
+  if (shift.kind === 'hold') { for (const q of shift.q) if (!q.done && S.job === 'feuer') { puff(q.hx + rnd(-2, 2), q.h * 0.5 + rnd(-1, 2), q.hz + q.dir * 5, pick(['#ff7a1a', '#ffc02a', '#ff4a1a']), 1, -4, 0.45); if (Math.random() < dt * 5) puff(q.hx, q.h + 1.5, q.hz, '#77777d', 1, -2, 0.7); } return; }
+  if (shift.kind === 'catch') {
+    const h = shift.thief, d = hyp(h.x - P.x, h.z - P.z), sp = d < 16 ? [0, 0, 5, 5.2, 5.2, 5, 4.6][S.phase] : 2.2; if (d < 16) { const [ax, az] = loopPt(h.b, h.s + 3), [bx, bz] = loopPt(h.b, h.s - 3); if (!h.dir || (h.turn -= dt) < 0) { h.dir = hyp(ax - P.x, az - P.z) > hyp(bx - P.x, bz - P.z) ? 1 : -1; h.turn = 2.5; } } else h.dir = h.dir || 1;
+    h.s += h.dir * sp * dt; const [x, z, y] = loopPt(h.b, h.s); h.x = x; h.z = z; h.yaw += angDiff(h.yaw, y + (h.dir < 0 ? PI : 0)) * Math.min(1, dt * 9); h.ph += sp * dt * 1.8;
+    if (d < 1.5) { tone(500, 0.3, 'square', 0.05, 300); confetti(h.x, 1.5, h.z, 20); if (--shift.n > 0) { say('👮 Erwischt! Da läuft noch einer!', 3); newThief(); } else endShift(1); }
+  }
+}
+function hud() {
+  if (!S || !P) return; GL = goals(); const all = GL.length && GL.every(g => g.ok);
+  if (all && !S.bonus) { S.bonus = true; gain('happy', 8); if (S.phase) pay(S.phase * 500); good(); say(S.phase ? `🏆 Alle Ziele geschafft! +${euro(S.phase * 500)}` : '🏆 Alle Ziele geschafft! Tipp auf „Geburtstag jetzt“.', 4); }
+  $('skip').style.top = S.phase ? '' : 'calc(env(safe-area-inset-top) + 8px)';
+  const left = Math.max(0, ph().time - S.t); $('age').textContent = `${S.name}, ${age()} · ${ph().name}`; $('cash').textContent = euro(S.money); $('bday').style.width = S.t / ph().time * 100 + '%';
+  $('stats').innerHTML = `<span>😊 ${S.happy}</span><span>🧠 ${S.smart}</span><span>💪 ${S.fit}</span><span>🎂 ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</span>`;
+  const j = job(), sh = shift && (shift.kind === 'goals' ? `${j.icon} ${shift.g}/${shift.n} Tore · ⏱️ ${Math.ceil(shift.t)}` : shift.kind === 'catch' ? `${j.icon} Noch ${shift.n} ${shift.n > 1 ? 'Diebe' : 'Dieb'}` : `${j.icon} Noch ${shift.q.filter(q => !q.done).length}`);
+  $('goals').innerHTML = sh ? `<b>${sh}</b><br>${j.todo}` : GL.map(g => `<div class="${g.ok ? 'ok' : ''}">${g.ok ? '✅ ' : ''}${esc(g.t)}</div>`).join('');
+}
+// Wohin zeigt der Pfeil?
+function aim() {
+  if (shift) { if (shift.thief) return shift.thief; if (shift.kind === 'goals') return null; return shift.q.filter(q => !q.done).sort((a, b) => hyp(a.x - P.x, a.z - P.z) - hyp(b.x - P.x, b.z - P.z))[0]; }
+  const g = GL.find(g => !g.ok && g.at && !/🏠/.test(g.t)) || GL.find(g => !g.ok && g.at); if (!g) return null;
+  if (P.room && S.phase) { const R = ROOMS[P.room]; return /🍼/.test(g.t) && P.room !== 'eltern' ? { x: R.x - 5, z: R.z + 2 } : R.door; } return g.at;
+}
+
+// ── Zeichnen ────────────────────────────────────────────────────────
+let VP = ID;
+function project(x, y, z) { const w = VP[3] * x + VP[7] * y + VP[11] * z + VP[15]; if (w < 0.2) return null; return [((VP[0] * x + VP[4] * y + VP[8] * z + VP[12]) / w + 1) / 2 * W, (1 - (VP[1] * x + VP[5] * y + VP[9] * z + VP[13]) / w) / 2 * H, w]; }
+function shadow(x, z, r) { draw('cyl', chain(T(x, x > 300 ? 0.06 : 0.16, z), Sc(r, 0.01, r)), '#1c2a1c', 0.25); }
+function render(dt) {
+  const inR = P && P.room; const sky = inR ? [0.2, 0.17, 0.27] : [0.66, 0.86, 0.97];
+  gl.clearColor(...sky, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniform3f(U.F, ...sky); gl.uniform1f(U.tx, 0); gl.disable(gl.BLEND);
+  let e, t;
+  if (!P || state === 'start') { const a = time * 0.06; e = [Math.sin(a) * 62, 34, Math.cos(a) * 62]; t = [0, 3, 0]; }
+  else {
+    const s = sizeOf(age()), D = ride ? ride.id === 'rad' ? 6.5 : 8.5 : inR ? 4.6 + s : 4.2 + s * 1.8, h = P.y * 0.5 + (ride ? 1.6 : 1.45 * s), pt = inR ? Math.max(cam.pitch, 0.6) : cam.pitch; let dist = D;
+    t = [P.x, h, P.z]; const dir = [-Math.sin(cam.yaw) * Math.cos(pt), Math.sin(pt), -Math.cos(cam.yaw) * Math.cos(pt)];
+    // Kamera nicht durch Wände
+    if (!inR) for (let k = 1; k <= D; k += 0.3) { const x = t[0] + dir[0] * k, z = t[2] + dir[2] * k, y = t[1] + dir[1] * k; if (y < 5 && WALLS.some(w => w[2] - w[0] > 3 && w[3] - w[1] > 3 && x > w[0] - 0.4 && x < w[2] + 0.4 && z > w[1] - 0.4 && z < w[3] + 0.4 && !(Math.abs((w[0] + w[2]) / 2 - POND.x) < 0.1))) { dist = Math.max(1.4, k - 0.4); break; } }
+    camAt = camAt === null ? dist : camAt + (dist - camAt) * Math.min(1, dt * (dist < camAt ? 14 : 3)); e = t.map((v, i) => v + dir[i] * camAt);
+    if (inR) { const R = ROOMS[P.room]; e[0] = clamp(e[0], R.x - R.W / 2 + 0.3, R.x + R.W / 2 - 0.3); e[2] = clamp(e[2], R.z - R.D / 2 + 0.3, R.z + R.D / 2 + 3); }
+  }
+  VP = mul(persp(W > H ? 0.95 : 1.2, W / H, 0.1, 420), lookAt(e, t)); gl.uniformMatrix4fv(U.V, false, VP);
+  draw('town', ID); gl.uniform1f(U.tx, 1); draw('sign', ID); gl.uniform1f(U.tx, 0);
+  if (!inR) { for (let i = 0; i < 12; i++) { const x = ((i * 47 + time * 1.2) % 320) - 160, z = (i * 83) % 260 - 130; for (const [a, b, q] of [[0, 0, 7], [6, -0.6, 5], [-6, -0.8, 5]]) draw('sph', chain(T(x + a, 46 + (i % 3) * 5 + b, z), Sc(q, q * 0.45, q * 0.7)), '#ffffff', 1, 1); } }
+  const vx = t[0] - e[0], vz = t[2] - e[2], vl = hyp(vx, vz) || 1, far = (x, z) => { const dx = x - e[0], dz = z - e[2], d = hyp(dx, dz); return d > 75 || d > 6 && (dx * vx + dz * vz) / vl < d * 0.45; }; const sh = [];
+  if (P && state !== 'start') {
+    const me = { ...S, age: age(), crown: S.t < 12 && S.phase > 0, hat: shift && job() ? job().hat : null };
+    if (ride) { const seat = ride.id === 'rad' ? [0.28, -0.25] : [-0.4, -0.45]; carDraw(ride, P.x, P.z, P.yaw, ride.st, true); human(me, P.x + Math.sin(P.yaw) * seat[1], seat[0], P.z + Math.cos(P.yaw) * seat[1], P.yaw, ride.id === 'rad' ? P.ph * 1.5 : 0, ride.id === 'rad' && P.mv); sh.push([P.x, P.z, ride.id === 'rad' ? 0.8 : 1.9]); }
+    else { human(me, P.x, P.y, P.z, P.yaw, P.ph, P.mv); sh.push([P.x, P.z, 0.45 * sizeOf(age())]); }
+    if (!(ride && ride.id !== 'rad')) for (const f of follow) if (f && f.p) { human(f.p, f.x, 0, f.z, f.yaw, f.ph, f.mv); sh.push([f.x, f.z, 0.4 * sizeOf(f.p.age)]); }
+    if (inR === 'eltern') { const R = ROOMS.eltern, o = age(); if (o < 60) { const mom = { age: Math.min(80, 28 + o), skin: S.skin, hair: '#5a3620', shirt: '#e84393', pants: '#2b3a67', long: true, wave: S.phase === 0 && !S.pc.mama }, dad = { age: Math.min(80, 31 + o), skin: S.skin, hair: S.hair, shirt: '#2e9e48', pants: '#3b3b40' }; human(mom, R.x + 5.4, 0, R.z - 0.6, Math.atan2(P.x - R.x - 5.4, P.z - R.z + 0.6), 0, false); human(dad, R.x + 2.4, 0, R.z + 3.4, Math.atan2(P.x - R.x - 2.4, P.z - R.z - 3.4), 0, false); }
+      if (S.phase < 2) { const x = R.x - 3.4, z = R.z + 0.6, c = '#b07a48'; draw('sph', chain(T(x, 0.3, z), Sc(0.24, 0.28, 0.2)), c); draw('sph', chain(T(x, 0.68, z), Sc(0.2)), c); for (const d of [-1, 1]) { draw('sph', chain(T(x + 0.15 * d, 0.85, z), Sc(0.08)), c); draw('sph', chain(T(x + 0.24 * d, 0.35, z + 0.06), Sc(0.09, 0.15, 0.09)), c); draw('sph', chain(T(x + 0.14 * d, 0.1, z + 0.16), Sc(0.1, 0.1, 0.16)), c); draw('sph', chain(T(x + 0.07 * d, 0.72, z + 0.18), Sc(0.03)), '#111111'); } } }
+    if (S.park && !inR) { carDraw(CARS.find(c => c.id === S.park.id), S.park.x, S.park.z, S.park.yaw, 0, true); sh.push([S.park.x, S.park.z, S.park.id === 'rad' ? 0.8 : 1.9]); }
+    if (!inR) {
+      for (const n of npcs) if (n.i !== S.partner && !far(n.x, n.z)) { human(n.p, n.x, 0.1, n.z, n.yaw, n.ph, n.mv); sh.push([n.x, n.z, 0.4 * sizeOf(n.p.age)]); }
+      if (shift && shift.thief) { const h = shift.thief; human(h.p, h.x, 0.1, h.z, h.yaw, h.ph, true); sh.push([h.x, h.z, 0.4]); }
+      if (shift && S.job === 'arzt') for (const q of shift.q) if (!q.done) human({ ...q.who, lie: true }, q.x, 0.1, q.z, 0, 0, false);
+      const b = ball; if (!far(b.x, b.z)) { const B = chain(T(b.x, b.y, b.z), RY(Math.atan2(b.vx, b.vz)), RX(b.r)); draw('sph', mul(B, Sc(0.27)), '#ffffff'); for (const v of [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) draw('sph', chain(B, T(v[0] * 0.19, v[1] * 0.19, v[2] * 0.19), Sc(0.1)), '#222226'); sh.push([b.x, b.z, 0.25]); }
+      for (const c of traffic) if (c.x !== undefined && !far(c.x, c.z)) { carDraw(c.c, c.x, c.z, c.yaw); sh.push([c.x, c.z, 1.9]); }
     }
   }
-  if (p === 'stuff') {
-    h += `<h2>🏠 Besitz <button class="close" data-a="close">✕</button></h2><div style="font-weight:800">💰 ${euro(L.money)}</div>`;
-    h += `<h3>Zuhause</h3>`;
-    for (const x of HOUSES) {
-      const own = L.houses.includes(x.id), ok = L.money >= x.price && (adult() || x.id === 'zelt');
-      h += row(x.icon, x.name, `${euro(x.price)}${own ? ' · gehört dir!' : ''}`, own ? btn(`Verkaufen (${euro(x.price * 0.8)})`, 'sellh:' + x.id, true, 'red') : btn('Kaufen', 'buyh:' + x.id, ok, 'green'));
-    }
-    h += `<h3>Fahrzeuge</h3>`;
-    for (const c of CARS) {
-      const own = L.cars.includes(c.id), ok = L.money >= c.price && L.age >= c.age && (!c.license || L.license);
-      const sub = `${euro(c.price)}${own ? ' · gehört dir!' : ''}${L.age < c.age ? ` · ab ${c.age} Jahren` : c.license && !L.license ? ' · braucht Führerschein' : ''}`;
-      h += row(c.icon, c.name, sub, own ? btn(`Verkaufen (${euro(c.price * 0.6)})`, 'sellc:' + c.id, true, 'red') : btn('Kaufen', 'buyc:' + c.id, ok, 'green'));
-    }
-  }
-  if (p === 'people') {
-    h += `<h2>❤️ Leute <button class="close" data-a="close">✕</button></h2>`;
-    const bar = r => `<div class="mini"><i style="width:${r}%"></i></div>`;
-    if (L.partner) h += row('💑', `${L.partner.name} (${L.married ? 'verheiratet' : 'zusammen'})`, bar(L.partner.rel), btn('Date 💕', 'date', once('date')));
-    L.kids.forEach((k, i) => { h += row(k.age < 3 ? '👶' : k.age < 18 ? '🧒' : '🧑', `${k.name} (Kind, ${k.age} J.)`, '', btn('Spielen', 'kid:' + i, once('kid' + i))); });
-    L.people.forEach((p, i) => { h += row(p.icon, p.name, (p.role === 'Freund' ? 'Freund · ' : '') + bar(p.rel), btn('Zeit verbringen', 'time:' + i, once('time' + i))); });
-    L.pets.forEach((p, i) => { h += row(p.icon, `${p.name} (${p.kind}, ${p.age} J.)`, '', btn('Streicheln', 'pet:' + i, once('pet' + i))); });
-    h += `<h3>Neu</h3>`;
-    if (L.age >= 4) h += row('🤝', 'Freunde finden', 'Geh raus und lern jemanden kennen', btn('Los', 'friend', once('friend')));
-    if (L.age >= 16 && !L.partner) h += row('💘', 'Jemanden kennenlernen', 'Vielleicht wird es Liebe?', btn('Los', 'love', once('love')));
-    if (L.partner && !L.married && L.age >= 18) h += row('💍', 'Heiratsantrag machen', 'Die Hochzeit kostet 8.000 €', btn('Fragen', 'marry', L.money >= 8000 && once('marry')));
-    if (L.married && L.age >= 20 && L.age <= 45 && L.kids.length < 5) h += row('🍼', 'Baby bekommen', '', btn('Ja', 'baby', once('baby')));
-    h += `<h3>Haustier holen</h3>`;
-    for (const pt of PETS) h += row(pt.icon, pt.kind, euro(pt.price), btn('Holen', 'buypet:' + pt.kind, L.age >= 5 && L.money >= pt.price && once('buypet'), 'green'));
-  }
-  if (p === 'fun') {
-    h += `<h2>🎯 Was machst du jetzt? <button class="close" data-a="close">✕</button></h2>`;
-    const acts = [
-      ['🏃', 'Sport machen', 'Gesundheit ⬆️', 'sport', L.age >= 4],
-      ['📚', 'Lernen', 'Schlauer werden ⬆️', 'learn', L.age >= 5],
-      ['🎮', 'Zocken', 'Glück ⬆️, ein bisschen dümmer', 'game', L.age >= 5],
-      ['🩺', 'Zum Arzt', 'Gesundheit ⬆️', 'doc', true],
-      ['📰', 'Zeitungen austragen', '+' + euro(800 * (L.step || 1)), 'paper', L.age >= 13 && L.age < 18],
-      ['🎉', 'Party feiern', 'Beliebt ⬆️', 'party', L.age >= 14],
-      ['🚗', 'Führerschein machen', '2.500 €', 'license', L.age >= 17 && !L.license],
-      ['🏖️', 'Urlaub machen', '2.000 €, Glück ⬆️', 'holiday', adult()],
-      ['🎰', 'Lotto spielen', '10 € Einsatz', 'lotto', adult()],
-      ['🧘', 'Meditieren', 'Glück ⬆️', 'zen', L.age >= 12],
-    ];
-    for (const [ic, t, sub, a, ok] of acts) if (ok) h += row(ic, t, sub, btn(L.done[a] ? '✔️' : 'Los', a, once(a) && (a !== 'license' || L.money >= 2500) && (a !== 'holiday' || L.money >= 2000)));
-  }
-  s.innerHTML = h;
-  $('overlay').hidden = false; $('overlay').dataset.p = p;
+  for (const p of parts) draw('cube', chain(T(p.x, p.y, p.z), RY(p.life * 6), Sc(p.s * 2)), p.c, 1, 1);
+  gl.enable(gl.BLEND); gl.depthMask(false); for (const s of sh) shadow(...s);
+  const g = P && state !== 'start' && aim(); if (g) for (let k = 0; k < 2; k++) { const q = (time * 0.8 + k * 0.5) % 1; draw('cyl', chain(T(g.x, 0.25, g.z), Sc(0.5 + q * 1.3, 0.03, 0.5 + q * 1.3)), '#ffd34d', 0.55 * (1 - q), 1); }
+  if (g) draw('cyl', chain(T(g.x, 5, g.z), Sc(0.35, 10, 0.35)), '#ffe88a', 0.3, 1);
+  gl.depthMask(true); overlay(g);
 }
-function canDo(j) {
-  return L.edu >= j.edu && L.smart >= j.smart && L.health >= (j.health || 0) && L.sportYears >= (j.sport || 0) && L.popular >= (j.popular || 0) && (!j.maxAge || L.age <= j.maxAge);
-}
-function doAction(a) {
-  const [act, arg] = a.split(':');
-  if (act === 'close') { $('overlay').hidden = true; return; }
-  const keep = $('overlay').dataset.p;
-  const say = (t, k) => { write(t, k); };
-  if (act === 'apply') {
-    L.done.apply = 1;
-    const j = JOBS.find(j => j.id === arg);
-    if (luck(0.55 + L.smart / 300 + L.popular / 400)) { L.job = { id: j.id, pay: j.pay }; L.jobYears = 0; say(`${j.icon} Du hast den Job bekommen: ${j.name}!`, 'good'); change('happy', 10); }
-    else say(`📭 Absage von ${j.name}. Versuch es später nochmal!`, 'bad');
+const txt = (s, x, y, z, c = '#fff') => { ov.font = `800 ${z}px system-ui, sans-serif`; ov.textAlign = 'center'; ov.textBaseline = 'middle'; ov.lineWidth = z / 5; ov.lineJoin = 'round'; ov.strokeStyle = 'rgba(40,25,80,0.75)'; ov.strokeText(s, x, y); ov.fillStyle = c; ov.fillText(s, x, y); };
+let mini = null;
+function overlay(g) {
+  ov.clearRect(0, 0, W, H); if (!P || state === 'start' || state === 'end') return;
+  if (!P.room) for (const n of npcs) { const d = hyp(n.x - P.x, n.z - P.z); if (n.i === S.partner || d > 16) continue; const q = project(n.x, 2.35 * sizeOf(n.p.age) + 0.35, n.z); if (q) txt(n.p.name + (n.p.hearts >= 3 ? ' ❤️' : ''), q[0], q[1], clamp(120 / q[2], 10, 15)); }
+  for (const f of follow) if (f && f.p && !(ride && ride.id !== 'rad')) { const q = project(f.x, 2.35 * sizeOf(f.p.age) + 0.3, f.z); if (q) txt(f.p.name, q[0], q[1], clamp(120 / q[2], 10, 15), '#ffd0e4'); }
+  if (!P.room) for (const p of PLACES) if (p.price && !S.houses.includes(p.id)) { const d = hyp(p.x - P.x, p.z - P.z), q = d < 34 && project(p.x, p.h + 4.5, p.z); if (q) txt(`Zu verkaufen: ${euro(p.price)}`, q[0], q[1], 13, S.money >= p.price ? '#a8ff9a' : '#ffe08a'); }
+  if (shift && shift.thief) { const h = shift.thief, q = project(h.x, 2.7, h.z); if (q) txt('🦹', q[0], q[1], 24); }
+  if (shift && S.job === 'arzt') for (const o of shift.q) if (!o.done) { const q = project(o.x, 1.6, o.z); if (q) txt('🤒', q[0], q[1], 26); }
+  // Pfeil zum Ziel, wenn es nicht zu sehen ist
+  if (g) { const q = project(g.x, 1.5, g.z), d = hyp(g.x - P.x, g.z - P.z); if (d > 4 && (!q || q[0] < 30 || q[0] > W - 30)) { const a = angDiff(cam.yaw, Math.atan2(g.x - P.x, g.z - P.z)), left = a > 0; txt(left ? '⬅️' : '➡️', left ? 30 : W - 30, H * 0.66, 34); } else if (q && d > 6) txt(`${Math.round(d)} m`, q[0], clamp(q[1] - 30, 60, H - 90), 14, '#ffe88a'); }
+  if (joy) { ov.fillStyle = 'rgba(255,255,255,0.3)'; ov.beginPath(); ov.arc(joy.x0, joy.y0, 48, 0, 7); ov.fill(); const [f, s] = input(); ov.fillStyle = 'rgba(255,255,255,0.75)'; ov.beginPath(); ov.arc(joy.x0 + s * 48, joy.y0 - f * 48, 22, 0, 7); ov.fill(); }
+  else if (touchUI) { ov.strokeStyle = 'rgba(255,255,255,0.6)'; ov.lineWidth = 3; ov.beginPath(); ov.arc(80, H - 85, 48, 0, 7); ov.stroke(); txt('laufen', 80, H - 85, 13); }
+  // Karte oben rechts, Norden ist oben
+  if (S.phase) {
+    const M = 124, x0 = W - M - 8, y0 = 10, k = M / 166, X = x => x0 + M / 2 - x * k, Z = z => y0 + M / 2 - z * k;
+    const px = P.room ? place(P.room).door.x : P.x, pz = P.room ? place(P.room).door.z : P.z;
+    ov.fillStyle = '#8fcf6a'; ov.beginPath(); ov.roundRect(x0, y0, M, M, 14); ov.fill(); ov.fillStyle = '#6b6f78'; for (const q of [-72, -24, 24, 72]) { ov.fillRect(X(q) - 3, y0 + 4, 6, M - 8); ov.fillRect(x0 + 4, Z(q) - 3, M - 8, 6); }
+    ov.font = '11px system-ui'; ov.textAlign = 'center'; ov.textBaseline = 'middle'; for (const p of PLACES) { if (p.name) { ov.fillStyle = S.houses.includes(p.id) ? '#ffd34d' : '#fff'; ov.beginPath(); ov.arc(X(p.x), Z(p.z), 7, 0, 7); ov.fill(); ov.fillStyle = '#000'; ov.fillText(p.icon, X(p.x), Z(p.z) + 0.5); } } ov.fillText('⚽', X(48), Z(-48));
+    if (g && !P.room) { ov.strokeStyle = '#ff2f7a'; ov.lineWidth = 3; ov.beginPath(); ov.arc(X(g.x), Z(g.z), 7 + Math.sin(time * 6) * 2, 0, 7); ov.stroke(); }
+    ov.save(); ov.translate(X(px), Z(pz)); ov.rotate(-P.yaw); ov.fillStyle = '#e0245e'; ov.strokeStyle = '#fff'; ov.lineWidth = 2; ov.beginPath(); ov.moveTo(0, -8); ov.lineTo(6, 6); ov.lineTo(-6, 6); ov.closePath(); ov.fill(); ov.stroke(); ov.restore();
   }
-  if (act === 'quit') { say(`👋 Du hast gekündigt.`); L.job = null; }
-  if (act === 'uni') { L.study = { kind: 'uni', left: 4 }; say('🎓 Du studierst jetzt!'); }
-  if (act === 'aus') { L.study = { kind: 'aus', left: 3 }; say('🔧 Du machst jetzt eine Ausbildung.'); }
-  if (act === 'buyh') { const x = HOUSES.find(x => x.id === arg); L.money -= x.price; L.houses.push(x.id); change('happy', 8); say(`${x.icon} Du hast gekauft: ${x.name}!`, 'good'); }
-  if (act === 'sellh') { const x = HOUSES.find(x => x.id === arg); L.money += x.price * 0.8; L.houses.splice(L.houses.indexOf(x.id), 1); say(`🪧 ${x.name} verkauft.`); }
-  if (act === 'buyc') { const c = CARS.find(c => c.id === arg); L.money -= c.price; L.cars.push(c.id); change('happy', 6); say(`${c.icon} Neues Fahrzeug: ${c.name}!`, 'good'); }
-  if (act === 'sellc') { const c = CARS.find(c => c.id === arg); L.money += c.price * 0.6; L.cars.splice(L.cars.indexOf(c.id), 1); say(`🪧 ${c.name} verkauft.`); }
-  if (act === 'time') { L.done['time' + arg] = 1; const p = L.people[+arg]; p.rel = clamp(p.rel + more(rnd(8, 15)), 0, 100); change('happy', 3); say(`${p.icon} Schöne Zeit mit ${p.name.split(' (')[0]} verbracht.`); }
-  if (act === 'kid') { L.done['kid' + arg] = 1; change('happy', 5); say(`🧸 Du hast mit ${L.kids[+arg].name} gespielt.`); }
-  if (act === 'pet') { L.done['pet' + arg] = 1; change('happy', 4); say(`${L.pets[+arg].icon} ${L.pets[+arg].name} hat sich gefreut.`); }
-  if (act === 'date') { L.done.date = 1; L.partner.rel = clamp(L.partner.rel + more(rnd(8, 15)), 0, 100); change('happy', 5); say(`💕 Romantisches Date mit ${L.partner.name}.`); }
-  if (act === 'friend') { L.done.friend = 1; if (luck(0.4 + L.popular / 200)) say(`🤝 Neuer Freund: ${addFriend()}!`, 'good'); else say('😶 Heute hat es nicht geklappt mit neuen Freunden.'); }
-  if (act === 'love') { L.done.love = 1; if (luck(0.45 + L.popular / 300)) { L.partner = { name: pick(NAMES), rel: 65, age: L.age + rnd(-3, 3) }; change('happy', 12); say(`💕 Du bist jetzt mit ${L.partner.name} zusammen!`, 'good'); } else say('💔 Diesmal hat es nicht gefunkt.'); }
-  if (act === 'marry') { L.done.marry = 1; if (L.partner.rel > 55 || chance(0.4)) { L.married = true; L.money -= 8000; change('happy', 20); say(`💒 Hochzeit mit ${L.partner.name}!`, 'good'); } else { L.partner.rel -= 10; say(`😬 ${L.partner.name} hat Nein gesagt… noch nicht.`, 'bad'); } }
-  if (act === 'baby' && L.kids.length < 5) { L.done.baby = 1; const k = { name: pick(NAMES), age: 0 }; L.kids.push(k); change('happy', 15); say(`👶 ${k.name} ist geboren!`, 'good'); }
-  if (act === 'buypet') { L.done.buypet = 1; const t = PETS.find(p => p.kind === arg); L.money -= t.price; const name = pick(['Flocke', 'Krümel', 'Sternchen', 'Rocky', 'Luna', 'Max', 'Bella', 'Pünktchen', 'Kiwi']); L.pets.push({ kind: t.kind, icon: t.icon, name, age: 0, life: t.life }); change('happy', 8); say(`${t.icon} Dein neues Haustier: ${t.kind} ${name}!`, 'good'); }
-  const fun = {
-    sport: () => { change('health', more(rnd(3, 6))); L.sportYears += L.step || 1; return '🏃 Du hast viel Sport gemacht.'; },
-    learn: () => { change('smart', more(rnd(3, 7))); return '📚 Fleißig gelernt.'; },
-    game: () => { change('happy', rnd(3, 6)); change('smart', -1); return '🎮 Stundenlang gezockt!'; },
-    doc: () => { change('health', more(rnd(2, 6))); if (adult()) L.money -= 50; return '🩺 Beim Arzt gewesen.'; },
-    paper: () => { const n = 800 * (L.step || 1); L.money += n; return `📰 ${euro(n)} mit Zeitungen verdient.`; },
-    party: () => { change('popular', more(rnd(3, 7))); change('happy', 3); return '🎉 Super Party!'; },
-    license: () => { L.money -= 2500; if (chance(0.75)) { L.license = true; return '🪪 Führerschein bestanden!'; } return '😬 Durch die Prüfung gefallen. Das Geld ist weg.'; },
-    holiday: () => { L.money -= 2000; change('happy', 10); change('health', 3); return `🏖️ Urlaub in ${pick(['Italien', 'Spanien', 'Griechenland', 'Dänemark', 'Japan', 'Kanada'])}!`; },
-    lotto: () => { L.money -= 10; if (Math.random() < 0.004) { L.money += 2000000; change('happy', 30); return '🤑🤑 LOTTO-GEWINN! 2 MILLIONEN EURO!'; } return '🎰 Keine Richtigen. Nächstes Mal!'; },
-    zen: () => { change('happy', rnd(3, 6)); change('health', 1); return '🧘 Ganz entspannt.'; },
-  };
-  if (fun[act]) { L.done[act] = 1; const r = fun[act](); say(r, /bestanden|LOTTO/.test(r) ? 'good' : /😬/.test(r) ? 'bad' : ''); }
-  save(); render(); openPanel(keep);
-}
-$('sheet').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) doAction(b.dataset.a); });
-$('overlay').addEventListener('click', e => { if (e.target === $('overlay')) $('overlay').hidden = true; });
-document.querySelectorAll('.nav [data-p]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.p)));
-$('ageBtn').addEventListener('click', ageUp);
-addEventListener('keydown', e => { if (e.key === ' ' && $('start').hidden && $('event').hidden && $('overlay').hidden) { e.preventDefault(); ageUp(); } if (e.key === 'Escape') $('overlay').hidden = true; });
-
-// ── Anzeigen ────────────────────────────────────────────────────────
-function render() {
-  if (!L) return;
-  $('avatar').textContent = face();
-  $('pname').textContent = `${L.name} ${L.sur}`;
-  $('psub').textContent = `${L.age} Jahre · ${stage()}`;
-  $('pmoney').textContent = euro(L.money);
-  $('pmoney').style.color = L.money < 0 ? '#c0392b' : '#1b7a3a';
-  const st = [['❤️ Gesundheit', L.health, '#e74c3c'], ['😊 Glück', L.happy, '#f1c40f'], ['🧠 Schlau', L.smart, '#3498db'], ['⭐ Beliebt', L.popular, '#e84393']];
-  $('stats').innerHTML = st.map(([n, v, c]) => `<div class="stat">${n} <span style="float:right">${v}</span><div class="bar"><i style="width:${v}%;background:${c}"></i></div></div>`).join('');
-  $('log').innerHTML = L.log.map(y => `<div class="year">${y.age === 0 ? '👶 Geburt' : `🎂 ${y.from && y.from < y.age ? y.from + ' bis ' : ''}${y.age} Jahre`}</div>` + (y.items.length ? y.items.map(i => `<div class="entry ${i.kind}">${i.text}</div>`).join('') : `<div class="entry" style="opacity:0.6">${y.from < y.age ? 'Ruhige Jahre.' : 'Ein ruhiges Jahr.'}</div>`)).join('');
-  $('log').scrollTop = $('log').scrollHeight;
-  const n = nextStep();
-  $('ageBtn').innerHTML = `<b>🎂</b>+${n} Jahr${n > 1 ? 'e' : ''}`;
-  $('ageBtn').disabled = !L.alive;
 }
 
 // ── Start ───────────────────────────────────────────────────────────
+let li = 0, nameV = '';
 function showStart() {
-  $('start').hidden = false;
-  $('looks').innerHTML = LOOKS.map((l, i) => `<button data-l="${i}" class="${i === look ? 'on' : ''}">${l[0]}</button>`).join('');
-  $('speeds').innerHTML = Object.entries(SPEEDS).map(([k, s]) => `<button data-s="${k}" class="${k === speed ? 'on' : ''}">${s.label}<small>${s.info}</small></button>`).join('');
-  let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
-  const cont = $('contBtn');
-  if (saved && saved.alive) { cont.hidden = false; cont.textContent = `▶ Weiterspielen: ${saved.name}, ${saved.age} Jahre`; cont.onclick = () => { L = saved; queue = []; $('start').hidden = true; render(); }; }
-  else cont.hidden = true;
-  let best = null; try { best = JSON.parse(localStorage.getItem(BEST_KEY)); } catch (e) {}
-  $('bestTxt').textContent = best ? `🏆 Bestes Leben: ${best.name}, ${best.age} Jahre, ${best.score} Punkte` : '';
+  P = null; S = null; $('ui').hidden = true; let sv = null, best = 0; try { sv = JSON.parse(localStorage.getItem(SAVE)); best = +localStorage.getItem(BEST) || 0; } catch (e) {}
+  const ch = [['👶 Neues Leben starten', () => { newLife(nameV.trim() || pick(NAMES), li); say(touchUI ? '👶 Links laufen, rechts wischen zum Umschauen' : '👶 WASD laufen · Maus ziehen zum Umschauen · E benutzen · Leertaste springen', 6); }]];
+  if (sv && sv.people && PHASES[sv.phase]) ch.unshift([`▶ Weiterspielen: ${esc(sv.name)}, ${PHASES[sv.phase].age}`, () => { S = sv; S.pc = S.pc || {}; for (const k of ['bed', 'tv', 'cook']) S.pc[k] = 0; begin(S.houses.at(-1) || 'eltern'); }]);
+  ask('🌍', 'Mein Leben', `Lauf durch die Stadt und lebe dein Leben. Alle 3 Minuten hast du Geburtstag!${best ? `<br>🏆 Rekord: ${best.toLocaleString('de-DE')} Punkte` : ''}`, ch, `<input id="nameIn" maxlength="14" placeholder="✏️ Wie heißt du?" autocomplete="off" value="${esc(nameV)}"><div class="looks">${LOOKS.map((l, i) => `<button data-l="${i}" class="${i === li ? 'on' : ''}" style="background:linear-gradient(${l.hair} 45%, ${l.skin} 45%)" aria-label="Aussehen ${i + 1}"></button>`).join('')}</div>`);
+  state = 'start'; $('nameIn').oninput = e => { nameV = e.target.value; };
+  $('card').querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { li = +b.dataset.l; $('card').querySelectorAll('[data-l]').forEach(q => { q.className = q === b ? 'on' : ''; }); }; });
 }
-$('looks').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; look = +b.dataset.l; showStart(); });
-$('speeds').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { speed = b.dataset.s; showStart(); } });
-$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('startBtn').click(); });
-$('startBtn').addEventListener('click', () => {
-  const name = $('nameIn').value.trim() || pick(NAMES);
-  queue = []; $('start').hidden = true; newLife(name);
-});
-showStart();
+addEventListener('resize', resize); resize();
+if (!gl) { $('card').innerHTML = '<div class="big">😕</div><p>Dein Gerät kann leider kein 3D (WebGL).</p>'; }
+else {
+  initGL(); showStart(); let last = performance.now();
+  const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); render(dt); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
 </script>
 </body>
 </html>
