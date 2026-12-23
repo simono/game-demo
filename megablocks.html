@@ -4458,6 +4458,95 @@ function inputs() {
 const doorShown = () => state === 'play' && !flight && (riding || hatchShown() || iceShown() || chestShown() || nearVehicle());
 const roofShown = () => state === 'play' && !onMoon && !riding && Math.abs(pl.y - BASE.y) < 1.5 && Math.hypot(LIFT.x - pl.x, LIFT.stop - pl.z) < 3.6;
 
+// ── Anzeigetafeln ───────────────────────────────────────────────────
+// Rechnet für jeden Zug voraus, wann er wo ankommt: gleiche Regeln wie in driveTrain und die Weichen, wie sie gerade stehen.
+// Hinter einer Weiche ist die Zeit nur ungefähr, weil sie noch umgestellt werden kann.
+const LINE_LOOK = { tgv: ['TGV', '#2f5fe0'], rex: ['EXP', '#d63a33'], isl: ['INSEL', '#2e9e48'], U: ['U', '#2f5fe0'] };
+function travelTime(d, v) {
+  let t = 0;
+  const h = 0.05;
+  while (d > 0.3 && t < 400) { const want = d < 60 ? Math.max(1.2, d * 0.35) : 20; v += clamp(want - v, -10 * h, 5 * h); d -= v * h; t += h; }
+  return t;
+}
+function forecast(v) {
+  const out = [];
+  let { seg, i, lastStop: last } = v, d = -v.acc, t = Math.max(0, v.wait), sp = v.speed, sure = riding !== v;
+  if (v.wait > 0 && riding !== v) { const st = STATIONS.find(s => s.name === last && s.seg === seg && Math.abs(s.idx - i) * TSTEP < 4); if (st) out.push({ st, v, t: 0, dep: v.wait, sure }); }
+  for (let k = 0; k < 60 && t < 420; k++) {
+    for (const st of STATIONS.filter(s => s.seg === seg && s.idx >= i).sort((a, b) => a.idx - b.idx)) {
+      d += (st.idx - i) * TSTEP; i = st.idx;
+      if (st.name === last) continue;
+      t += travelTime(d, sp); out.push({ st, v, t, sure });
+      t += 10; d = 0; sp = 0; last = st.name;
+    }
+    d += (SEGS[seg].pts.length - i) * TSTEP; i = 0;
+    if (SWITCHES[SEGS[seg].next]) sure = false;
+    seg = nextSeg(seg);
+  }
+  out.forEach((a, k) => { a.to = out[k + 1] ? out[k + 1].st.name : 'Ringlinie'; a.late = !!v.blocker && v.speed < 1; });
+  return out;
+}
+const boards = [];
+// Tafeln hängen quer über dem Bahnsteig, dort wo Platz ist
+function placeBoards() {
+  for (const st of STATIONS) {
+    const g = SEGS[st.seg], n = g.pts.length, Y = g.y, found = [];
+    for (const off of [5, -5, 6, -6, 4, -4, 7, -7, 3, -3, 8, -8]) {
+      const p = g.pts[((st.idx + Math.round((st.mid + off) / TSTEP)) % n + n) % n], c = Math.cos(p.yaw), s = -Math.sin(p.yaw);
+      const side = Math.sign(c * (st.toward[0] - p.x) + s * (st.toward[1] - p.z)) || 1;
+      let ok = !found.some(q => q.off * off > 0);
+      for (let o = 2.3; o <= 5; o += 0.45) { const x = p.x + c * side * o, z = p.z + s * side * o; if (!solidAt(x, Y - 0.5, z)) ok = false; for (const y of [2.2, 3, 4]) if (solidAt(x, Y + y, z)) ok = false; }
+      if (ok) found.push({ off, x: p.x + c * side * 3.65, z: p.z + s * side * 3.65, yaw: p.yaw + Math.PI / 2 });
+      if (found.length === 2) break;
+    }
+    if (!found.length) continue;
+    const quads = [], frame = [], w = 2.7, h = 1.35, cy = Y + 3.35, under = Y < 10;
+    for (const q of found) {
+      const nx = Math.cos(q.yaw), nz = -Math.sin(q.yaw);
+      obox(frame, q.x, cy, q.z, q.yaw, 0.07, h / 2 + 0.06, w / 2 + 0.06, [0.2, 0.21, 0.25]);
+      // unten an Stangen von der Decke, oben auf zwei Pfosten
+      for (const a of [-1.25, 1.25]) obox(frame, q.x + Math.sin(q.yaw) * a, under ? Y + 4.5 : Y + 1.35, q.z + Math.cos(q.yaw) * a, q.yaw, 0.05, under ? 0.5 : 1.35, 0.05, [0.32, 0.34, 0.38]);
+      for (const sd of [1, -1]) {
+        const P = (u, v) => [q.x + nx * 0.09 * sd + nz * sd * (u - 0.5) * w, cy + h / 2 - v * h, q.z + nz * 0.09 * sd - nx * sd * (u - 0.5) * w, u, v, 1.05, 1.05, 1.05];
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) quads.push(...P(u, v));
+      }
+    }
+    boards.push({ st, x: found[0].x, z: found[0].z, y: Y, quads: new Float32Array(quads), frame: new Float32Array(frame), tex: null, sec: -1 });
+  }
+}
+const mmss = t => `${fl(t / 60)}:${String(fl(t % 60)).padStart(2, '0')}`;
+const boardRows = st => vehicles.filter(v => v.type === 'train').flatMap(forecast).filter(a => a.st === st).sort((a, b) => a.t - b.t).slice(0, 3);
+const boardTime = a => a.dep ? `ab ${mmss(a.dep)}` : a.late ? 'verspätet' : a.t < 4 ? 'jetzt' : (a.sure ? '' : 'ca. ') + mmss(a.t);
+const boardCanvas = document.createElement('canvas');
+function paintBoard(b) {
+  const c = boardCanvas.getContext('2d'), F = (s, x, y, size, col, al, max) => { c.font = `800 ${size}px system-ui, sans-serif`; c.textAlign = al; c.fillStyle = col; c.fillText(s, x, y, max); };
+  boardCanvas.width = 512; boardCanvas.height = 256; c.textBaseline = 'middle';
+  c.fillStyle = '#0b1c4a'; c.fillRect(0, 0, 512, 256); c.fillStyle = '#1f4fd1'; c.fillRect(0, 0, 512, 52);
+  F(b.st.name, 14, 28, 32, '#fff', 'left', 370); const h = tod * 24; F(`${String(fl(h)).padStart(2, '0')}:${String(fl(h % 1 * 60)).padStart(2, '0')}`, 498, 28, 32, '#ffd34d', 'right', 110);
+  const rows = boardRows(b.st);
+  if (!rows.length) F('Gerade kommt kein Zug', 256, 150, 34, '#ffd34d', 'center', 480);
+  rows.forEach((a, k) => {
+    const y = 87 + k * 66, [name, col] = LINE_LOOK[a.v.line];
+    if (k) { c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(10, y - 34, 492, 2); }
+    c.fillStyle = col; c.beginPath(); c.roundRect(10, y - 22, 86, 44, 8); c.fill(); F(name, 53, y + 1, 28, '#fff', 'center', 78);
+    F(a.to, 108, y + 1, 32, '#fff', 'left', 236); F(boardTime(a), 502, y + 1, 34, a.dep ? '#6dff8a' : a.late ? '#ff9a4d' : '#ffd34d', 'right', 148);
+  });
+}
+function drawBoards(eye) {
+  if (!boards.length) placeBoards();
+  for (const b of boards) {
+    if (Math.hypot(b.x - eye[0], b.z - eye[2], (b.y - eye[1]) * 2) > 60) continue;
+    if (!b.tex) {
+      b.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, b.tex);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, b.tex);
+    if (b.sec !== fl(time * 2)) { b.sec = fl(time * 2); paintBoard(b); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, boardCanvas); }
+    drawArray(b.quads, IDENT);
+    gl.bindTexture(gl.TEXTURE_2D, tex); drawArray(b.frame, IDENT);
+  }
+}
+
 // ── Rakete und Mond ─────────────────────────────────────────────────
 // Der Mond ist eine eigene Welt mit eigenen Bauten. useWorld() tauscht Erde und Mond aus; onMoon sagt, wo du gerade bist.
 const MOON_KEY = 'megablocksMond';
@@ -5032,6 +5121,7 @@ function render() {
   drawArray(railMesh, IDENT);
   drawArray(signFrame, IDENT);
   gl.bindTexture(gl.TEXTURE_2D, signTex); drawArray(signMesh, IDENT); gl.bindTexture(gl.TEXTURE_2D, tex);
+  drawBoards(eye);
   drawArray(clockMesh(), IDENT);
   drawArray(lightsMesh(), IDENT);
   drawArray(lakeMesh(), IDENT);
