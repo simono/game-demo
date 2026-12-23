@@ -71,7 +71,7 @@ const SFX = {
 
 // ── Blöcke und ihr Aussehen ─────────────────────────────────────────
 const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, SAND = 4, WATER = 5, LOG = 6, LEAVES = 7, PLANKS = 8, BRICK = 9, GLASS = 10,
-  GOLD = 11, ASPHALT = 12, LINE = 13, BLUE = 14, LAMP = 15, SNOW = 16, WHITE = 17, RED = 18, GRAVEL = 19, SEAGLASS = 20;
+  GOLD = 11, ASPHALT = 12, LINE = 13, BLUE = 14, LAMP = 15, SNOW = 16, WHITE = 17, RED = 18, GRAVEL = 19, SEAGLASS = 20, MOONDUST = 21, LAVA = 22;
 const BL = [];
 const def = (id, name, top, side = top, bottom = top, o = {}) => { BL[id] = Object.assign({ name, top, side, bottom, solid: true, opaque: true }, o); };
 BL[AIR] = { name: 'Luft', solid: false, opaque: false };
@@ -83,6 +83,7 @@ def(GOLD, 'Gold', 12); def(ASPHALT, 'Asphalt', 13); def(LINE, 'Straße', 14, 13,
 def(LAMP, 'Lampe', 16, 16, 16, { glow: true }); def(SNOW, 'Schnee', 17, 18, 2); def(WHITE, 'Weiß', 19); def(RED, 'Rot', 20); def(GRAVEL, 'Schotter', 21);
 // Meeresglas: fast unsichtbar, nur dünne Kanten, damit man die Fische sieht
 def(SEAGLASS, 'Meeresglas', 22, 22, 22, { opaque: false });
+def(MOONDUST, 'Mondstaub', 23); def(LAVA, 'Lava', 24, 24, 24, { glow: true });
 const HOTBAR = [GRASS, DIRT, STONE, SAND, LOG, PLANKS, BRICK, GLASS, LEAVES, BLUE, WHITE, RED, GOLD, LAMP, ASPHALT];
 
 // Die Bilder der Blöcke werden hier Pixel für Pixel gemalt (16×16 pro Block).
@@ -124,6 +125,8 @@ const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height 
   tile(19, (x, y, v) => n([236, 236, 230], 10, v));
   tile(20, (x, y, v) => n([200, 44, 44], 24, v));
   tile(21, (x, y, v) => v < 0.3 ? n([96, 90, 84], 20, v) : n([138, 132, 124], 34, v));
+  tile(23, (x, y, v) => v < 0.06 ? [120, 120, 126] : n([172, 172, 178], 22, v));
+  tile(24, (x, y, v) => (x * 3 + y * 5) % 13 < 2 || v < 0.12 ? [255, 214, 70] : v > 0.88 ? [150, 30, 10] : n([238, 92, 22], 40, v));
   tile(31, () => [255, 255, 255]);
   c.putImageData(img, 0, 0);
 })();
@@ -131,7 +134,7 @@ const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height 
 // ── Die Welt ────────────────────────────────────────────────────────
 // Bis x = MX geht die große Insel, dahinter liegt offenes Meer mit der Leuchtturminsel
 const MX = 160, SX = 208, SY = 64, SZ = 224, WL = 12, CH = 16;
-const world = new Uint8Array(SX * SY * SZ);
+let world = new Uint8Array(SX * SY * SZ);
 const idx = (x, y, z) => (y * SZ + z) * SX + x;
 function get(x, y, z) {
   if (y < 0) return STONE;
@@ -225,6 +228,11 @@ const VAULT = { x0: 36, z0: 49, y: 3, start: { x: 50.5, z: 66.4 }, gem: { x: 49.
 const vaultCell = (x, z) => (VAULT.rows[fl(z) - VAULT.z0] || '')[fl(x) - VAULT.x0] || '#';
 // Gesunkenes Schiff mit Schatzkiste auf dem Grund des Hafenbeckens, nur mit dem U-Boot zu finden
 const WRECK = { x: 151, z: 62, y: 4 };
+// Weltraumbahnhof im Meer neben dem Freizeitpark, eine Brücke führt hin; südlich davon die Dino-Insel mit dem Vulkan
+const SPACE = { x0: 168, x1: 192, z0: 130, z1: 150, y: 15, x: 181.5, z: 141.5 }, DINO = { x: 184, z: 186, rx: 21, rz: 27, y: 15, x0: 166, x1: 202, z0: 162, z1: 179 };
+const VULC = { x: 187, z: 196, r: 17, rim: 3.6, top: 28, lava: 25 };
+// Auf dem Mond: Landeplatz, Außerirdischer mit Ufo, Kristalle
+const MOON = { x: 104.5, z: 112.5, y: 18, alien: { x: 124.5, z: 101.5 }, ufo: { x: 130, z: 98 }, flag: { x: 97.5, z: 106.5 }, crystals: [[92, 122], [118, 126], [129, 86], [80, 104], [102, 86], [140, 116]] };
 // Geheimer Hubschrauberlandeplatz auf dem Dach: hinter einer Brüstung versteckt, Lichter nur an, wenn der Hubschrauber fliegt
 const ROOF = { y: CITY.y + 15, x: 42.5, z: 60.8 };
 // Schneeberg im Süden hinter dem Flughafen: Seilbahn auf den Gipfel, Skipiste mit Toren hinunter, Straße im Tunnel darunter
@@ -398,6 +406,8 @@ function generate() {
   buildServices();
   buildWreck();
   buildSeaIsle();
+  buildSpace();
+  buildDinoIsle();
   SPAWN = { x: 64.5, z: 30.5, y: plazaH };
 }
 function buildWreck() {
@@ -1252,6 +1262,71 @@ function buildSeaIsle() {
   }
   setRaw(x, WL - 1, z, SAND); setRaw(x, WL - 2, z, GOLD);
 }
+function buildSpace() {
+  const S = SPACE, Y = S.y;
+  for (let z = S.z0; z <= S.z1; z++) for (let x = S.x0; x <= S.x1; x++) {
+    const r = Math.hypot(x + 0.5 - S.x, z + 0.5 - S.z), edge = x === S.x0 || x === S.x1 || z === S.z0 || z === S.z1;
+    for (let y = 1; y < Y - 1; y++) setRaw(x, y, z, STONE);
+    setRaw(x, Y - 1, z, r < 1.5 ? GRAVEL : r < 5 ? ASPHALT : r < 6 ? ((x + z) % 2 ? RED : WHITE) : edge ? BRICK : STONE);
+    heights[z * SX + x] = Y;
+    if (edge && (x + z) % 6 === 0 && !(x === S.x0 && z > 131 && z < 138) && !(z === S.z1 && x > 174 && x < 181)) { setRaw(x, Y, z, WHITE); setRaw(x, Y + 1, z, LAMP); }
+  }
+  // Startturm: rot-weißes Gerüst mit Armen zur Rakete
+  for (let k = 0; k < 16; k++) {
+    for (const [x, z] of [[187, 140], [189, 140], [187, 142], [189, 142]]) setRaw(x, Y + k, z, fl(k / 3) % 2 ? WHITE : RED);
+    if (k % 5 === 4) for (let x = 187; x <= 189; x++) for (let z = 140; z <= 142; z++) setRaw(x, Y + k, z, PLANKS);
+  }
+  for (const k of [6, 11]) for (let x = 184; x < 187; x++) setRaw(x, Y + k, 141, RED);
+  setRaw(188, Y + 15, 141, WHITE); setRaw(188, Y + 16, 141, LAMP);
+  // Kontrollzentrum
+  for (let z = 131; z <= 135; z++) for (let x = 184; x <= 190; x++) {
+    const edge = x === 184 || x === 190 || z === 131 || z === 135;
+    for (let y = Y; y < Y + 4; y++) setRaw(x, y, z, !edge ? AIR : y === Y + 3 ? BLUE : (x === 187 && z === 135 && y < Y + 2) ? AIR : (y > Y && (x + z) % 3) ? GLASS : WHITE);
+    setRaw(x, Y + 4, z, WHITE);
+  }
+  setRaw(187, Y + 4, 133, LAMP);
+  // Brücken: vom Freizeitpark und weiter zur Dino-Insel
+  const road = (x0, x1, z0, z1, ns) => {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const side = ns ? x === x0 || x === x1 : z === z0 || z === z1, k = ns ? z : x;
+      setRaw(x, Y - 1, z, side ? BRICK : ASPHALT);
+      for (let y = Y; y < Y + 4; y++) setRaw(x, y, z, AIR);
+      if (side && k % 6 === 0) for (let y = Y - 2; y > 0 && get(x, y, z) === WATER; y--) setRaw(x, y, z, BRICK);
+      heights[z * SX + x] = Y;
+    }
+  };
+  road(156, S.x0 - 1, 132, 137, false);
+  road(175, 180, S.z1 + 1, 163, true);
+}
+function buildDinoIsle() {
+  const D = DINO, V = VULC, Y = D.y;
+  for (let z = 154; z < SZ; z++) for (let x = MX + 1; x < SX; x++) {
+    if (z < 164 && x >= 175 && x <= 180) continue;
+    const e = Math.hypot((x + 0.5 - D.x) / D.rx, (z + 0.5 - D.z) / D.rz) + (vnoise(x / 5, z / 5, 33) - 0.5) * 0.16;
+    if (e > 1.35) continue;
+    const r = Math.hypot(x + 0.5 - V.x, z + 0.5 - V.z);
+    let h = e >= 1 ? Math.round(clamp(WL - 1 - (e - 1) * 30, 4, WL - 1)) : e > 0.95 ? WL + 1 : e > 0.9 ? WL + 2 : Y;
+    const cone = e < 1 && r < V.r, crater = r < V.rim;
+    if (cone) h = Math.max(h, crater ? V.lava : Math.min(V.top - 1, fl(Y + V.r - r)));
+    for (let y = 1; y < h; y++) {
+      const n = hash2(x * 3 + y, z, 41);
+      setRaw(x, y, z, crater && y > h - 3 ? LAVA : h > Y ? (n < 0.3 ? GRAVEL : n < 0.55 ? ASPHALT : STONE) : y < h - 3 ? STONE : h < Y ? SAND : y === h - 1 ? GRASS : DIRT);
+    }
+    heights[z * SX + x] = h;
+  }
+  // Lavaströme fließen die Hänge hinunter
+  for (const a0 of [-2.5, 0.35, 2.2]) for (let r = V.rim; r < V.r - 1; r += 0.4) {
+    const a = a0 + Math.sin(r * 0.45) * 0.25;
+    for (const o of [-0.5, 0.5]) { const x = fl(V.x + Math.sin(a) * r + Math.cos(a) * o), z = fl(V.z + Math.cos(a) * r - Math.sin(a) * o), h = heights[z * SX + x]; if (h > Y) setRaw(x, h - 1, z, LAVA); }
+  }
+  for (const [x, z, t] of [[169, 168, 5], [171, 177, 4], [199, 168, 5], [196, 176, 4], [168, 188, 5]]) if (heights[z * SX + x] >= Y) palm(x, heights[z * SX + x], z, t);
+  // Nest mit Dino-Eiern
+  for (const [x, z] of [[186, 168], [187, 167], [188, 168], [187, 169]]) setRaw(x, Y, z, LOG);
+  // Tor am Ende der Brücke
+  for (const x of [174, 181]) for (let y = Y; y < Y + 5; y++) { if (!hard(get(x, Y - 1, 163))) for (let q = 1; q < Y; q++) setRaw(x, q, 163, STONE); setRaw(x, y, 163, LOG); }
+  for (let x = 174; x <= 181; x++) setRaw(x, Y + 5, 163, LOG);
+  for (const x of [174, 181]) setRaw(x, Y + 6, 163, LAMP);
+}
 function buildHarbor() {
   const Q = HARBOR.y, H = HARBOR, B = BASIN, COLS = [RED, BLUE, GOLD, WHITE, PLANKS];
   for (let z = H.z0; z <= H.z1; z++) for (let x = H.x0; x <= H.x1; x++) {
@@ -1455,7 +1530,8 @@ function buildMountain() {
 }
 // Gespeicherte Bauten
 // Lampen leuchten bis LAMP_R Blöcke weit
-const LAMP_R = 8, lamps = new Set();
+const LAMP_R = 8;
+let lamps = new Set();
 const SAVE_KEY = 'megablocks5';
 let edits = {};
 try { edits = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) {}
@@ -1472,7 +1548,8 @@ try {
 let saveTimer = null;
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(edits)); } catch (e) {} }, 800);
+  const key = onMoon ? MOON_KEY : SAVE_KEY, ed = edits;
+  saveTimer = setTimeout(() => { try { localStorage.setItem(key, JSON.stringify(ed)); } catch (e) {} }, 800);
 }
 generate();
 for (const k in edits) { if (LOCKED.has(+k)) delete edits[k]; else world[+k] = edits[k]; }
@@ -1494,6 +1571,7 @@ function sky() {
   return { a, elev, dl, night: 1 - dl, col, sun };
 }
 function skipTime() {
+  if (onMoon) { say('🌌 Auf dem Mond ist der Himmel immer schwarz.'); return; }
   // Schnell vorspulen: am Tag bis in die Nacht, nachts bis zum Morgen
   ffTo = sky().dl > 0.5 ? 0.86 : 0.3;
   say(ffTo > 0.5 ? '🌙 Ab in die Nacht!' : '☀️ Ab zum Morgen!', 1.5);
@@ -1618,7 +1696,7 @@ function emitFace(out, x, y, z, F, tile, light, aoOn, lowerTop, near) {
   const order = vs[0][8] + vs[2][8] < vs[1][8] + vs[3][8] ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3];
   for (const i of order) { const p = vs[i]; out.push(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[9]); }
 }
-const chunks = [];
+let chunks = [];
 function buildChunk(ch) {
   const op = [], wa = [], x0 = ch.cx * CH - LAMP_R, x1 = ch.cx * CH + CH + LAMP_R, z0 = ch.cz * CH - LAMP_R, z1 = ch.cz * CH + CH + LAMP_R, near = [];
   for (const i of lamps) {
@@ -1726,7 +1804,7 @@ function buildOcean() {
 const signCanvas = document.createElement('canvas'), SIGN_ROW = 64;
 let signTex = null, signMesh = null, signFrame = null;
 // Zeilen: zuerst alle Bahnhöfe (U oder S), danach die Bushaltestellen (H)
-const signRows = () => [...STATIONS.map(st => ({ name: st.name, badge: SEGS[st.seg].y < 10 ? 'U' : 'S' })), ...BUS_STOPS.map(b => ({ name: b.name, badge: 'H' })), { name: 'Feuerwehr', badge: '★' }, { name: 'Krankenhaus', badge: '+' }, { name: 'Freibad', badge: '★' }, { name: 'Seilbahn', badge: '★' }, { name: 'Freizeitpark', badge: '★' }, { name: 'Wildwasserbahn', badge: '★' }, { name: 'Autoscooter', badge: '★' }, { name: 'Henrik-Arena', badge: '⚽' }, { name: 'Geheimbasis', badge: '?' }];
+const signRows = () => [...STATIONS.map(st => ({ name: st.name, badge: SEGS[st.seg].y < 10 ? 'U' : 'S' })), ...BUS_STOPS.map(b => ({ name: b.name, badge: 'H' })), { name: 'Weltraumbahnhof', badge: '★' }, { name: 'Dino-Insel', badge: '★' }, { name: 'Feuerwehr', badge: '★' }, { name: 'Krankenhaus', badge: '+' }, { name: 'Freibad', badge: '★' }, { name: 'Seilbahn', badge: '★' }, { name: 'Freizeitpark', badge: '★' }, { name: 'Wildwasserbahn', badge: '★' }, { name: 'Autoscooter', badge: '★' }, { name: 'Henrik-Arena', badge: '⚽' }, { name: 'Geheimbasis', badge: '?' }];
 function paintSigns() {
   const rows = signRows();
   signCanvas.width = 512; signCanvas.height = 2048;
@@ -1777,7 +1855,10 @@ function buildSigns() {
       sign(x, y + 3.2, z, Math.PI / 2, 2.4, 0.4, r);
     }
   });
-  const NR = signRows().length;
+  const NR = signRows().length, R0 = STATIONS.length + BUS_STOPS.length;
+  for (const z of [131.6, 138.4]) obox(frame, 158.5, SPACE.y + 2.2, z, 0, 0.1, 2.2, 0.1, grey);
+  sign(158.5, SPACE.y + 4.4, 135, 0, 6.8, 0.85, R0);
+  sign(178, DINO.y + 4.4, 162.9, Math.PI / 2, 5.6, 0.7, R0 + 1);
   // Seilbahn: Schild quer zum Seil an beiden Stationen
   cableBoard().forEach(b => { const c = Math.cos(CABLE.yaw), sn = Math.sin(CABLE.yaw), x = b.x + c * 4.2, z = b.z - sn * 4.2; obox(frame, x, b.y + 1.4, z, 0, 0.07, 1.4, 0.07, grey); sign(x, b.y + 3.3, z, CABLE.yaw + Math.PI / 2, 4, 0.55, NR - 6); });
   sign(140, PARK.y + 4.95, PARK.z0 - 0.1, Math.PI / 2, 5.2, 0.8, NR - 5);
@@ -2052,6 +2133,9 @@ function fireworks(dt) {
     }
   }
   FW.rockets = FW.rockets.filter(r => r.fuse > 0);
+  partsStep(dt);
+}
+function partsStep(dt) {
   for (const q of PARTS) { q.vy -= q.g * dt; const dr = Math.exp(-1.2 * dt); q.vx *= dr; q.vz *= dr; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.life -= dt; }
   for (let i = PARTS.length - 1; i >= 0; i--) if (PARTS[i].life <= 0) PARTS.splice(i, 1);
 }
@@ -2725,14 +2809,16 @@ function svcModel(v) {
   return o;
 }
 // Einsätze: Wer in Feuerwehr oder Krankenwagen steigt, bekommt einen Auftrag mit Entfernung unten auf dem Bildschirm
-const mission = { fire: null, amb: null };
+const mission = { fire: null, amb: null, last: null, next: 0 };
+let fireCount = +localStorage.getItem('megablocksFire') || 0;
 function startMission(v) {
   if (v.svc === 'fire') {
     if (!mission.fire) {
-      const list = HOUSES.filter(h => h[5] !== 'BLUE'), hs = list[fl(Math.random() * list.length)];
-      mission.fire = { x: (hs[0] + hs[2]) / 2 + 0.5, z: (hs[1] + hs[3]) / 2 + 0.5, top: CITY.y + hs[4] + 1, w: (hs[2] - hs[0]) / 2, d: (hs[3] - hs[1]) / 2, hp: 4 };
+      const list = HOUSES.filter(h => h[5] !== 'BLUE' && h !== mission.last), hs = mission.last = list[fl(Math.random() * list.length)];
+      const x = (hs[0] + hs[2]) / 2 + 0.5, z = (hs[1] + hs[3]) / 2 + 0.5, top = CITY.y + hs[4] + 1, w = (hs[2] - hs[0]) / 2, d = (hs[3] - hs[1]) / 2;
+      mission.fire = { x, z, top, aim: 0, spots: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: x + a * w * 0.7, z: z + b * d * 0.7, hp: 1 })) };
     }
-    say('🚒 Einsatz! Ein Haus in der Stadt brennt! Fahr hin, dann löschst du von allein.', 4);
+    say('🚒 Einsatz! Ein Haus in der Stadt brennt! Fahr hin und lösche alle Flammen!', 4);
   } else {
     if (!mission.amb) {
       const cells = [];
@@ -2753,15 +2839,32 @@ function missionUpdate(dt) {
   if (v && Math.abs(v.speed) > 1 && (sirenT -= dt) <= 0) { sirenT = 0.5; v.hi = !v.hi; tone(v.hi ? 880 : 660, 0.45, 'triangle', 0.025); }
   const f = mission.fire;
   if (f) {
-    for (let k = 0; k < 3; k++) burst(f.x + (Math.random() - 0.5) * f.w * 2, f.top, f.z + (Math.random() - 0.5) * f.d * 2, 1, 1.5, [[1.05, 0.55, 0.1], [1.05, 0.85, 0.2], [1.05, 0.3, 0.05]], 1.1, -4, true, 0.5);
-    if (Math.random() < 0.4) burst(f.x + (Math.random() - 0.5) * f.w, f.top + 3, f.z + (Math.random() - 0.5) * f.d, 1, 1, [[0.3, 0.3, 0.33], [0.45, 0.45, 0.48]], 4, -1.5, false, 0.7);
-    if (v && v.svc === 'fire' && Math.hypot(v.x - f.x, v.z - f.z) < 11) {
-      // Wasser spritzt vom Dach des Feuerwehrautos aufs Haus
-      for (let k = 0; k < 3; k++) { const t = Math.random(); burst(v.x + (f.x - v.x) * t, v.y + 2.5 + (f.top - v.y - 2.5) * t + Math.sin(t * Math.PI) * 2, v.z + (f.z - v.z) * t, 1, 0.3, [[0.6, 0.8, 1.05]], 0.3, 0, true, 0.12); }
-      f.hp -= dt;
-      if (f.hp <= 0) { mission.fire = null; say('🚒 Feuer gelöscht! Super gemacht, Feuerwehrmann!', 4); [523, 659, 784, 1047].forEach((q, i) => setTimeout(() => tone(q, 0.2, 'triangle', 0.05), i * 140)); }
+    for (const s of f.spots) if (s.hp > 0) {
+      burst(s.x + (Math.random() - 0.5) * 1.6, f.top, s.z + (Math.random() - 0.5) * 1.6, 1, 1.5, [[1.05, 0.55, 0.1], [1.05, 0.85, 0.2], [1.05, 0.3, 0.05]], 1.1, -4, true, 0.25 + 0.3 * s.hp);
+      if (Math.random() < 0.1) burst(s.x, f.top + 3, s.z, 1, 1, [[0.3, 0.3, 0.33], [0.45, 0.45, 0.48]], 4, -1.5, false, 0.7);
     }
-  }
+    if (v && v.svc === 'fire' && Math.hypot(v.x - f.x, v.z - f.z) < 13) {
+      if (!f.told) { f.told = true; say('💦 Wasser marsch! Bleib stehen und ziele mit Links und Rechts!', 4); }
+      // Im Stehen zielt man mit dem Lenken; ist die Flamme aus, springt der Strahl zur nächsten
+      const st = Math.abs(v.speed) < 1.5 && Math.abs(rideInp.steer) > 0.5 ? Math.sign(rideInp.steer) : 0, next = q => { for (let k = 0; k < 4; k++) { f.aim = (f.aim + q + 4) % 4; if (f.spots[f.aim].hp > 0) break; } };
+      if (st && st !== f.st) next(st);
+      f.st = st;
+      const s = f.spots[f.aim];
+      for (let k = 0; k < 4; k++) { const t = Math.random(); burst(v.x + (s.x - v.x) * t, v.y + 2.5 + (f.top - v.y - 2.5) * t + Math.sin(t * Math.PI) * 2, v.z + (s.z - v.z) * t, 1, 0.3, [[0.6, 0.8, 1.05]], 0.3, 0, true, 0.14); }
+      if (Math.random() < 0.3) burst(s.x, f.top + 0.5, s.z, 1, 1, [[0.9, 0.92, 0.95]], 1.2, -2, false, 0.35);
+      s.hp -= dt * (v.kind === 'tank' ? 0.75 : 0.45);
+      if (s.hp <= 0) {
+        const left = f.spots.filter(q => q.hp > 0).length;
+        tone(300, 0.5, 'sawtooth', 0.03, -200);
+        if (left) { next(1); say(left === 1 ? '🔥 Nur noch eine Flamme!' : `🔥 Noch ${left} Flammen!`, 1.8); }
+        else {
+          fireCount++; try { localStorage.setItem('megablocksFire', fireCount); } catch (e) {}
+          mission.fire = null; mission.next = 7; burst(f.x, f.top + 2, f.z, 70, 7, FW_COLS, 1.6, 4, true, 0.2);
+          say(`🚒 Feuer gelöscht! Das war Einsatz Nummer ${fireCount}. Super gemacht!`, 5); [523, 659, 784, 1047].forEach((q, i) => setTimeout(() => tone(q, 0.2, 'triangle', 0.05), i * 140));
+        }
+      }
+    }
+  } else if (v && v.svc === 'fire' && mission.next > 0 && (mission.next -= dt) <= 0) startMission(v);
   const a = mission.amb;
   if (a && v && v.svc === 'amb') {
     if (!a.aboard && Math.hypot(v.x - a.p.x, v.z - a.p.z) < 4 && Math.abs(v.speed) < 3) {
@@ -2773,7 +2876,7 @@ function missionUpdate(dt) {
 }
 function missionText(v) {
   const m = v => Math.round(v * 2);
-  if (v.svc === 'fire') return mission.fire ? `🔥 Feuer: noch ${m(Math.hypot(v.x - mission.fire.x, v.z - mission.fire.z))} m${Math.hypot(v.x - mission.fire.x, v.z - mission.fire.z) < 11 ? ' · Löschen …' : ''}` : '✅ Alles gelöscht';
+  if (v.svc === 'fire') return mission.fire ? `🔥 Feuer: noch ${m(Math.hypot(v.x - mission.fire.x, v.z - mission.fire.z))} m${Math.hypot(v.x - mission.fire.x, v.z - mission.fire.z) < 13 ? ` · 🔥 × ${mission.fire.spots.filter(q => q.hp > 0).length}` : ''}` : `✅ Alles gelöscht · 🏅 ${fireCount} Einsätze`;
   const a = mission.amb;
   if (!a) return '✅ Kein Einsatz';
   return a.aboard ? `🏥 Zum Krankenhaus: ${m(Math.hypot(v.x - HOSP_DOOR.x, v.z - HOSP_DOOR.z))} m` : `🤕 Verletzte Person: ${m(Math.hypot(v.x - a.p.x, v.z - a.p.z))} m`;
@@ -3204,7 +3307,7 @@ function peopleMesh(eye) {
   return o;
 }
 const VNAME = { heli: 'Bananen-Hubschrauber', car: 'Polizeiauto', plane: 'Flugzeug', boat: 'Boot', train: 'TGV', bus: 'Bus', ski: 'Ski' };
-const vname = v => v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'sub' ? 'U-Boot' : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : TRAIN_NAME[v.line] && v.line !== 'tgv' ? TRAIN_NAME[v.line] : v.model === 'a380' ? 'Airbus A380' : v.svc === 'fire' ? { tank: 'Tanklöschfahrzeug', cmd: 'Kommandowagen' }[v.kind] || 'Drehleiter' : v.svc === 'amb' ? 'Krankenwagen' : v.moto ? 'Geheim-Motorrad' : v.agent ? 'Agentenauto' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : v.model === 'sub' ? '🤿' : '🚢') : v.line === 'U' ? '🚇' : v.svc === 'fire' ? '🚒' : v.svc === 'amb' ? '🚑' : v.moto ? '🏍️' : v.agent ? '🕶️' : { heli: '🚁', car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
+const vname = v => v.label ? v.label : v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'sub' ? 'U-Boot' : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : TRAIN_NAME[v.line] && v.line !== 'tgv' ? TRAIN_NAME[v.line] : v.model === 'a380' ? 'Airbus A380' : v.svc === 'fire' ? { tank: 'Tanklöschfahrzeug', cmd: 'Kommandowagen' }[v.kind] || 'Drehleiter' : v.svc === 'amb' ? 'Krankenwagen' : v.moto ? 'Geheim-Motorrad' : v.agent ? 'Agentenauto' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.icon ? v.icon : v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : v.model === 'sub' ? '🤿' : '🚢') : v.line === 'U' ? '🚇' : v.svc === 'fire' ? '🚒' : v.svc === 'amb' ? '🚑' : v.moto ? '🏍️' : v.agent ? '🕶️' : { heli: '🚁', car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
 
 // ── Spieler ─────────────────────────────────────────────────────────
 const pl = { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.1, onGround: false };
@@ -3231,26 +3334,26 @@ function moveAxis(ax, d) {
   return true;
 }
 function walkUpdate(dt, inp) {
-  const inWater = BL[get(fl(pl.x), fl(pl.y + 0.5), fl(pl.z))].water;
+  const G = onMoon ? 5 : 24, inWater = BL[get(fl(pl.x), fl(pl.y + 0.5), fl(pl.z))].water;
   const fx = Math.sin(pl.yaw), fz = Math.cos(pl.yaw), rx = -Math.cos(pl.yaw), rz = Math.sin(pl.yaw);
   let mx = fx * inp.fwd + rx * inp.side, mz = fz * inp.fwd + rz * inp.side;
   const ml = Math.hypot(mx, mz);
   if (ml > 1) { mx /= ml; mz /= ml; }
   const sp = inWater ? 2.8 : ice ? 6.5 : 4.8;
   if (inWater) { pl.vy = Math.max(pl.vy - 10 * dt, -2.5); if (inp.jump) pl.vy = 3.8; }
-  else { pl.vy -= 24 * dt; if (inp.jump && pl.onGround) pl.vy = 8.4; }
+  else { pl.vy -= G * dt; if (inp.jump && pl.onGround) pl.vy = onMoon && moonQuest.done ? 12.5 : 8.4; }
   pl.vy = Math.max(pl.vy, -30);
   const bx = !moveAxis(0, mx * sp * dt), bz = !moveAxis(2, mz * sp * dt);
   pl.onGround = false;
   moveAxis(1, pl.vy * dt);
   // Automatisch auf eine Stufe springen
-  if ((bx || bz) && pl.onGround && ml > 0.3 && !collidesAt(pl.x + mx * 0.45, pl.y + 1.1, pl.z + mz * 0.45)) pl.vy = 8.4;
+  if ((bx || bz) && pl.onGround && ml > 0.3 && !collidesAt(pl.x + mx * 0.45, pl.y + 1.1, pl.z + mz * 0.45)) pl.vy = onMoon ? 3.9 : 8.4;
   // Im Wasser an einer Wand oder Stufe: hochschwimmen und hinausklettern, ohne dass man springen muss
   else if ((bx || bz) && inWater && ml > 0.3) pl.vy = Math.max(pl.vy, BL[get(fl(pl.x), fl(pl.y + 1.2), fl(pl.z))].water ? 6 : 8.8);
   pl.x = clamp(pl.x, 0.35, SX - 0.35); pl.z = clamp(pl.z, 0.35, SZ - 0.35);
   if (pl.y < -8) respawn();
 }
-function respawn() { Object.assign(pl, { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0 }); }
+function respawn() { if (onMoon) { Object.assign(pl, { x: MOON.x + 4, y: MOON.y, z: MOON.z, vx: 0, vy: 0, vz: 0 }); return; } Object.assign(pl, { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0 }); }
 function lookDir() { const cp = Math.cos(pl.pitch); return [Math.sin(pl.yaw) * cp, Math.sin(pl.pitch), Math.cos(pl.yaw) * cp]; }
 function raycast(o, d, max) {
   let x = fl(o[0]), y = fl(o[1]), z = fl(o[2]);
@@ -3273,9 +3376,9 @@ function raycast(o, d, max) {
 function dig() {
   if (!target || target.y < 1) return;
   const { x, y, z } = target;
-  if (LOCKED.has(idx(x, y, z))) { SFX.bump(); say('🔒 Die Wand der Geheimbasis ist unzerstörbar!'); return; }
+  if (!onMoon && LOCKED.has(idx(x, y, z))) { SFX.bump(); say('🔒 Die Wand der Geheimbasis ist unzerstörbar!'); return; }
   const C = SEAISLE.chest;
-  if (x === C.x && z === C.z && y === WL - 2 && get(x, y, z) === GOLD) {
+  if (!onMoon && x === C.x && z === C.z && y === WL - 2 && get(x, y, z) === GOLD) {
     say('💰 Schatz gefunden! Unter dem Kreuz war Gold!', 5);
     burst(x + 0.5, y + 2, z + 0.5, 40, 3, [[1.05, 0.85, 0.2], [1.05, 1.05, 0.5]], 1.6, 1, true, 0.12);
     [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
@@ -3334,7 +3437,7 @@ function driveCar(v, dt, inp, quiet) {
   }
   if (gf.water || gc.water || wall || nx < 1 || nz < 1 || nx > SX - 1 || nz > SZ - 1) {
     if (v.type === 'ski') { if (v.speed > 7) { SFX.bump(); say('🙃 Hoppla! In den Schnee gefallen!'); burst(v.x, v.y + 0.5, v.z, 25, 3, [[1, 1, 1], [0.9, 0.95, 1]], 0.8, 9, false, 0.1); } v.speed = 0; }
-    else if (Math.abs(v.speed) > 3 && !quiet) { SFX.bump(); if (gf.water) say(`🌊 ${v.type === 'bus' ? 'Der Bus' : 'Das Auto'} kann nicht schwimmen!`); }
+    else if (Math.abs(v.speed) > 3 && !quiet) { SFX.bump(); if (gf.water && !onMoon) say(`🌊 ${v.type === 'bus' ? 'Der Bus' : v.label ? 'Der ' + v.label : 'Das Auto'} kann nicht schwimmen!`); }
     if (v.type !== 'ski') v.speed = -v.speed * 0.2;
   } else { v.x = nx; v.z = nz; }
   const g = gb(v.x, v.z, v.y).y;
@@ -3343,6 +3446,7 @@ function driveCar(v, dt, inp, quiet) {
   const hf = gb(v.x + fx * (half - 0.4), v.z + fz * (half - 0.4), g).y, hb = gb(v.x - fx * (half - 0.4), v.z - fz * (half - 0.4), g).y;
   v.pitch += (Math.atan2(hf - hb, 2 * half - 0.8) - v.pitch) * Math.min(1, dt * 8);
   if (v.type === 'ski') { engine(40, 0); skiRun(v, dt); }
+  else if (v.dino) { engine(40, 0); const s = fl((v.step += v.speed * dt) / 1.6); if (s !== v.last) { v.last = s; tone(85, 0.09, 'square', 0.05, -35); } }
   else if (!quiet) engine((v.type === 'bus' ? 30 : 40) + Math.abs(v.speed) * 6, 0.045);
   if (v.type === 'bus' && !quiet) busStopCheck(v);
 }
@@ -3640,7 +3744,7 @@ function driveSub(v, dt, inp) {
 function nearVehicle() {
   if (heist) return null;
   let best = null;
-  for (const v of vehicles) {
+  for (const v of onMoon ? moonVehicles : vehicles) {
     if (v.auto || v.gang) continue;
     // Agentenauto und Motorrad nur unten in der Basis, nicht durch den Hallenboden darüber
     if (v.agent && Math.abs(v.y - pl.y) > 2) continue;
@@ -3651,18 +3755,21 @@ function nearVehicle() {
     if (v.kind === 'lift') d = Math.min(...[CITY.y, ROOF.y].map(y => Math.hypot(LIFT.x - pl.x, LIFT.z - pl.z, (y - pl.y) * 2) * 2.5), Math.hypot(LIFT.x - pl.x, LIFT.stop - pl.z, (BASE.y - pl.y) * 2));
     if (v.type === 'heli') d = Math.min(d, Math.hypot(v.x - pl.x, v.z - pl.z, (v.y - pl.y) * 0.5) - 1);
     if (v.type === 'bus') { if (Math.abs(v.speed) > 2) continue; const dx = pl.x - v.x, dz = pl.z - v.z, sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), al = clamp(dx * sy + dz * cy, -4, 4); d = Math.min(d, Math.hypot(dx - sy * al, dz - cy * al)); }
-    if (d < (v.model === 'a380' ? 12 : v.model === 'freighter' ? 8 : v.type === 'plane' ? 5 : 3.6) && (!best || d < best.d)) best = { v, d };
+    if (d < (v.type === 'rocket' ? 5 : v.model === 'a380' ? 12 : v.model === 'freighter' ? 8 : v.type === 'plane' ? 5 : 3.6) && (!best || d < best.d)) best = { v, d };
   }
   return best && best.v;
 }
 function toggleRide() {
+  if (flight) return;
   if (iceShown()) { iceBuy(); return; }
   if (chestShown()) { chestTry(); return; }
   if (hatchShown()) { if (heist) heistEnd(false); else heistStart(); return; }
   if (!riding) {
     const v = nearVehicle();
     if (!v) return;
+    if (v === rocket) { rocketStart(); return; }
     riding = v; camPos = null; SFX.door();
+    if (v.label) { say(v.dino ? '🦕 Hüah! Der Triceratops trabt mit dir los!' : v.rover ? '🌙 Fahr zu den blauen Lichtstrahlen!' : '🚙 Auf zur Safari! Über die Brücke geht es zu den Dinos!', 3.5); return; }
     if (v.type === 'ride') {
       pl.yaw = 0; pl.pitch = 0; say(RIDE_SAY[v.kind], 3);
       if (v.kind === 'cable') {
@@ -3728,7 +3835,7 @@ const GUARDS = [
 ];
 const VIEW = { half: 0.5, range: 5.5 };
 const atLadder = (x, z) => Math.hypot(x - VAULT.start.x, z - VAULT.start.z) < 1.9;
-const hatchShown = () => !riding && (heist ? atLadder(pl.x, pl.z) : Math.abs(pl.y - BASE.y) < 1 && Math.hypot(pl.x - VAULT.hatch.x, pl.z - VAULT.hatch.z) < 1.7);
+const hatchShown = () => !onMoon && !riding && (heist ? atLadder(pl.x, pl.z) : Math.abs(pl.y - BASE.y) < 1 && Math.hypot(pl.x - VAULT.hatch.x, pl.z - VAULT.hatch.z) < 1.7);
 const laserOn = () => heist.t % 5 < 2.4;
 // Nach jedem Erwischtwerden sehen die Wachen etwas weniger weit, damit es jeder schaffen kann
 const viewRange = () => VIEW.range - Math.min(3, heist.caught * 0.6);
@@ -3836,8 +3943,8 @@ let isleQuest = { c: 0, open: false }, ice = null, iceNext = 0, chestLid = 0, ca
 try { const q = JSON.parse(localStorage.getItem('megablocksPirat') || '{}'); isleQuest = { c: q.c | 0, open: !!q.open }; } catch (e) {}
 const questSave = () => { try { localStorage.setItem('megablocksPirat', JSON.stringify(isleQuest)); } catch (e) {} };
 const coinCount = () => COINS.filter((_, i) => isleQuest.c >> i & 1).length;
-const iceShown = () => !riding && !heist && Math.abs(pl.y - WL - 2) < 1.5 && Math.hypot(pl.x - ICE_POS.x, pl.z - ICE_POS.z) < 3;
-const chestShown = () => !riding && !isleQuest.open && Math.abs(pl.y - CHEST.y) < 1.5 && Math.hypot(pl.x - CHEST.x, pl.z - CHEST.z) < 2.6;
+const iceShown = () => !onMoon && !riding && !heist && Math.abs(pl.y - WL - 2) < 1.5 && Math.hypot(pl.x - ICE_POS.x, pl.z - ICE_POS.z) < 3;
+const chestShown = () => !onMoon && !riding && !isleQuest.open && Math.abs(pl.y - CHEST.y) < 1.5 && Math.hypot(pl.x - CHEST.x, pl.z - CHEST.z) < 2.6;
 function iceBuy() {
   const [name, col] = ICE_SORTS[iceNext++ % ICE_SORTS.length];
   ice = { col, t: 25 }; tone(880, 0.12, 'sine', 0.05); setTimeout(() => tone(1175, 0.18, 'sine', 0.05), 110);
@@ -4292,7 +4399,7 @@ hud.addEventListener('pointerdown', e => {
   if (state === 'title') {
     if (hit(startBtn(), x, y)) start();
     else if (hit(resetBtn(), x, y)) {
-      if (resetArmed > 0) { edits = {}; try { localStorage.setItem(SAVE_KEY, '{}'); } catch (er) {} location.reload(); }
+      if (resetArmed > 0) { edits = {}; try { localStorage.setItem(SAVE_KEY, '{}'); localStorage.removeItem(MOON_KEY); } catch (er) {} location.reload(); }
       else resetArmed = 3;
     }
     return;
@@ -4338,7 +4445,7 @@ function inputs() {
   const k = c => !!keys[c];
   const fwd = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) - jy;
   const side = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0) + jx;
-  if (riding && (riding.type === 'plane' || riding.type === 'heli' || riding.model === 'sub')) {
+  if (riding && (riding.type === 'plane' || riding.type === 'heli' || riding.type === 'rocket' || riding.model === 'sub')) {
     return {
       gas: k('KeyW') || k('ShiftLeft') || isHeld('gas'), brake: k('KeyS') || k('ControlLeft') || isHeld('brake'),
       steer: clamp((k('KeyA') || k('ArrowLeft') ? 1 : 0) - (k('KeyD') || k('ArrowRight') ? 1 : 0) - jx, -1, 1),
@@ -4348,8 +4455,423 @@ function inputs() {
   if (riding) return { gas: k('KeyW') || k('ArrowUp') || isHeld('gas'), brake: k('KeyS') || k('ArrowDown') || isHeld('brake'), steer: clamp(-side, -1, 1) };
   return { fwd: clamp(fwd, -1, 1), side: clamp(side, -1, 1), jump: k('Space') || isHeld('jump') };
 }
-const doorShown = () => state === 'play' && (riding || hatchShown() || iceShown() || chestShown() || nearVehicle());
-const roofShown = () => state === 'play' && !riding && Math.abs(pl.y - BASE.y) < 1.5 && Math.hypot(LIFT.x - pl.x, LIFT.stop - pl.z) < 3.6;
+const doorShown = () => state === 'play' && !flight && (riding || hatchShown() || iceShown() || chestShown() || nearVehicle());
+const roofShown = () => state === 'play' && !onMoon && !riding && Math.abs(pl.y - BASE.y) < 1.5 && Math.hypot(LIFT.x - pl.x, LIFT.stop - pl.z) < 3.6;
+
+// ── Rakete und Mond ─────────────────────────────────────────────────
+// Der Mond ist eine eigene Welt mit eigenen Bauten. useWorld() tauscht Erde und Mond aus; onMoon sagt, wo du gerade bist.
+const MOON_KEY = 'megablocksMond';
+let onMoon = false, flight = null, moonW = null, earthW = null;
+const rocket = { type: 'rocket', label: 'Rakete', icon: '🚀', x: SPACE.x, y: SPACE.y, z: SPACE.z, yaw: 0, pitch: 0, roll: 0, speed: 0, len: 4 };
+const rover = { type: 'car', rover: true, label: 'Mondauto', icon: '🌙', x: MOON.x + 8, y: MOON.y, z: MOON.z + 7, yaw: 0.6, pitch: 0, roll: 0, speed: 0, top: 13, turn: 2 };
+vehicles.push(rocket);
+const moonVehicles = [rocket, rover];
+let moonQuest = { c: 0, done: false };
+try { moonQuest = Object.assign(moonQuest, JSON.parse(localStorage.getItem('megablocksMondQuest'))); } catch (e) {}
+const moonSave = () => { try { localStorage.setItem('megablocksMondQuest', JSON.stringify(moonQuest)); } catch (e) {} };
+const crystalCount = () => MOON.crystals.filter((c, i) => moonQuest.c >> i & 1).length;
+const fanfare = () => [523, 659, 784, 1047, 1319].forEach((n, i) => setTimeout(() => tone(n, 0.25, 'square', 0.04), i * 130));
+function makeMoon() {
+  const w = new Uint8Array(SX * SY * SZ), craters = [];
+  for (let k = 0; k < 46; k++) craters.push([hash2(k, 1, 51) * SX, hash2(k, 2, 52) * SZ, 5 + hash2(k, 3, 53) * 9]);
+  for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) {
+    let h = MOON.y + (vnoise(x / 22, z / 22, 61) - 0.5) * 9;
+    for (const [cx, cz, r] of craters) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1) h += -r * 0.3 * (1 - d * d) + r * 0.13 * d; else if (d < 1.5) h += r * 0.13 * (1.5 - d) * 2; }
+    for (const [cx, cz, r] of [[MOON.x, MOON.z, 11], [MOON.alien.x + 3, MOON.alien.z - 2, 7]]) { const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz); if (d < r + 8) h = MOON.y + (h - MOON.y) * clamp((d - r) / 8, 0, 1); }
+    h = Math.round(clamp(h, 12, 34));
+    for (let y = 0; y < h; y++) w[idx(x, y, z)] = y > h - 4 ? MOONDUST : STONE;
+    // Felsbrocken
+    if (hash2(x, z, 71) < 0.004 && Math.hypot(x - MOON.x, z - MOON.z) > 13 && Math.hypot(x - MOON.alien.x, z - MOON.alien.z) > 11) for (let y = h; y < h + 1 + hash2(x, z, 72) * 2; y++) w[idx(x, y, z)] = STONE;
+  }
+  // hoher Felsen: der letzte Kristall liegt oben drauf
+  const [tx, tz] = MOON.crystals[5];
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (let y = 10; y < 22; y++) w[idx(tx + dx, y, tz + dz)] = STONE;
+  for (let k = 0; k < 8; k++) { const a = k / 8 * 2 * Math.PI, x = fl(MOON.x + Math.cos(a) * 6), z = fl(MOON.z + Math.sin(a) * 6); w[idx(x, MOON.y - 1, z)] = LAMP; }
+  let ed = {};
+  try { ed = JSON.parse(localStorage.getItem(MOON_KEY)) || {}; } catch (e) {}
+  for (const k in ed) w[+k] = ed[k];
+  const la = new Set(), ch = [];
+  w.forEach((id, i) => { if (id === LAMP) la.add(i); });
+  for (let cz = 0; cz < SZ / CH; cz++) for (let cx = 0; cx < SX / CH; cx++) ch.push({ cx, cz, op: null, wa: null });
+  return { world: w, edits: ed, lamps: la, chunks: ch };
+}
+function useWorld(toMoon) {
+  earthW = earthW || { world, edits, lamps, chunks };
+  if (toMoon) moonW = moonW || makeMoon();
+  ({ world, edits, lamps, chunks } = toMoon ? moonW : earthW);
+  onMoon = toMoon; PARTS.length = 0; camPos = null; target = null; ice = null;
+}
+// Mondstücke nach und nach bauen, während du durchs All fliegst
+function moonChunks(n) {
+  const todo = chunks.filter(c => !c.op).sort((a, b) => Math.hypot(a.cx * CH - MOON.x, a.cz * CH - MOON.z) - Math.hypot(b.cx * CH - MOON.x, b.cz * CH - MOON.z));
+  for (const c of todo.slice(0, n)) buildChunk(c);
+}
+const moonGround = (x, z) => groundBelow(x, z, SY - 1).y;
+function rocketStart() {
+  riding = rocket; camPos = null;
+  flight = { phase: 'count', t: 0, n: onMoon ? 5 : 10, said: 99, home: onMoon, vy: 0, stars: 0, base: rocket.y };
+  say(onMoon ? '🌍 Zurück zur Erde! Anschnallen!' : '👩‍🚀 Anschnallen! Es geht zum Mond!', 3); SFX.door();
+}
+function rocketSmoke(y, n) {
+  for (let k = 0; k < n; k++) {
+    burst(rocket.x + Math.random() - 0.5, rocket.y - 0.3, rocket.z + Math.random() - 0.5, 1, 1.5, [[1.05, 0.6, 0.15], [1.05, 0.9, 0.3]], 0.5, 14, true, 0.5);
+    if (PARTS.length < 420) { const a = Math.random() * 6.28, s = 5 + Math.random() * 6; PARTS.push({ x: rocket.x, y: y + 0.4, z: rocket.z, vx: Math.cos(a) * s, vy: 0.6 + Math.random(), vz: Math.sin(a) * s, life: 2.4, max: 2.4, g: -0.3, col: [0.86, 0.86, 0.88], glow: false, size: 0.5 + Math.random() * 0.5 }); }
+  }
+}
+function rocketUpdate(dt, inp) {
+  const f = flight, v = rocket;
+  f.t += dt;
+  if (f.phase === 'count') {
+    const n = f.n - fl(f.t / 0.85);
+    if (n !== f.said && n >= 1) { f.said = n; tone(n <= 3 ? 880 : 587, 0.18, 'square', 0.05); }
+    if (n <= 2) { rocketSmoke(f.base, 1); engine(35, 0.08); }
+    if (n <= 0) { f.phase = 'lift'; f.t = 0; say('🔥 ZÜNDUNG! Wir heben ab!', 2.5); tone(60, 2.5, 'sawtooth', 0.1, -15); }
+  } else if (f.phase === 'lift') {
+    f.vy += (2 + f.t * 1.2) * dt; v.y += f.vy * dt;
+    rocketSmoke(f.base, v.y - f.base < 30 ? 2 : 1); engine(38 + f.vy, 0.11);
+    if (f.t > 8.5) {
+      useWorld(!f.home);
+      Object.assign(f, { phase: 'space', t: 0, x: 0, y: 0, vx: 0, sy: 0, things: [], next: 0.5 });
+      say('✨ Du bist im Weltall! Lenke und sammle die Sterne!', 3.5);
+    }
+  } else if (f.phase === 'space') {
+    f.vx += (-inp.steer * 13 - f.vx) * Math.min(1, dt * 4); f.sy += (inp.pitch * 11 - f.sy) * Math.min(1, dt * 4);
+    f.x = clamp(f.x + f.vx * dt, -11, 11); f.y = clamp(f.y + f.sy * dt, -7, 7);
+    if ((f.next -= dt) < 0 && f.t < 15) {
+      f.next = 0.55;
+      const rock = Math.random() < 0.3;
+      f.things.push({ rock, x: Math.random() * 20 - 10, y: Math.random() * 12 - 6, z: 95, r: rock ? 1 + Math.random() : 0.9, a: Math.random() * 6 });
+    }
+    for (const q of f.things) {
+      q.z -= 30 * dt; q.a += dt * 2;
+      if (!q.hit && Math.abs(q.z) < 5 && Math.hypot(q.x - f.x, q.y - f.y) < q.r + 1.9) {
+        q.hit = true;
+        if (q.rock) { SFX.bump(); f.shake = 0.5; say('☄️ Rums! Ein Asteroid!', 1.5); }
+        else { f.stars++; tone(900 + f.stars * 40, 0.12, 'square', 0.04); }
+      }
+    }
+    f.things = f.things.filter(q => q.z > -20 && !(q.hit && !q.rock));
+    f.shake = Math.max(0, (f.shake || 0) - dt);
+    engine(48, 0.05);
+    if (onMoon) moonChunks(1);
+    if (f.t > 18) {
+      if (onMoon) moonChunks(999);
+      const P = onMoon ? MOON : SPACE;
+      Object.assign(v, { x: P.x, y: P.y + 75, z: P.z });
+      Object.assign(f, { phase: 'land', t: 0, vy: 12, base: P.y, soft: false });
+      camPos = null; say('🛬 Landung! Drücke GAS zum Bremsen!', 3.5);
+    }
+  } else {
+    const h = v.y - f.base;
+    // Bremst du nicht, hilft der Bordcomputer: abstürzen geht nicht
+    if (inp.gas) { f.vy = Math.max(Math.max(1, h * 0.14), f.vy - 14 * dt); f.soft = f.soft || h < 25; }
+    else f.vy += 5 * dt;
+    f.vy = Math.min(f.vy, 2.6 + h * 0.27);
+    v.y -= f.vy * dt; f.fire = inp.gas || h < 14;
+    if (f.fire) rocketSmoke(f.base, h < 10 ? 1 : 0);
+    engine(f.fire ? 42 : 34, f.fire ? 0.09 : 0.03);
+    if (v.y <= f.base) {
+      const great = f.soft && f.vy < 2.2;
+      v.y = f.base; engine(40, 0); if (!great) SFX.bump();
+      const txt = (great ? 'Butterweich gelandet! ' : 'Gelandet! ') + (f.stars ? `Du hast ${f.stars} Sterne gesammelt. ` : '');
+      flight = null; riding = null; camPos = null; PARTS.length = 0;
+      if (onMoon) { Object.assign(pl, { x: MOON.x + 5, y: MOON.y, z: MOON.z - 3, vy: 0, yaw: 2.07, pitch: 0.05 }); say(`🌙 ${txt}Spring mal: Hier fliegst du ganz hoch!`, 6); }
+      else { Object.assign(pl, { x: SPACE.x - 6, y: SPACE.y, z: SPACE.z - 4, vy: 0, yaw: -Math.PI / 2, pitch: 0 }); say(`🌍 ${txt}Willkommen zurück auf der Erde!`, 5); }
+      fanfare();
+    }
+  }
+}
+let alienSaid = 0;
+function moonUpdate(dt, inp) {
+  if (chunks.some(c => !c.op)) moonChunks(2);
+  if (riding === rover) { driveCar(rover, dt, inp); Object.assign(pl, { x: rover.x, y: rover.y, z: rover.z }); target = null; }
+  else { walkUpdate(dt, inp); target = raycast([pl.x, pl.y + 1.62, pl.z], lookDir(), 6); }
+  MOON.crystals.forEach(([x, z], i) => {
+    if (moonQuest.c >> i & 1 || Math.hypot(pl.x - x - 0.5, pl.z - z - 0.5) > (riding ? 2.4 : 1.5)) return;
+    const y = moonGround(x, z);
+    if (Math.abs(pl.y - y) > 2.5) return;
+    moonQuest.c |= 1 << i; moonSave();
+    burst(x + 0.5, y + 1, z + 0.5, 24, 3, [[0.3, 1.2, 1.5], [0.8, 1.4, 1.5]], 1, 1.5, true, 0.1); tone(1175, 0.12, 'sine', 0.06); setTimeout(() => tone(1568, 0.3, 'sine', 0.06), 100);
+    const n = crystalCount();
+    say(n < 6 ? `💎 Kristall ${n} von 6!` : '💎 Alle 6 Kristalle! Bring sie dem Außerirdischen!', 4);
+  });
+  alienSaid -= dt;
+  const d = Math.hypot(pl.x - MOON.alien.x, pl.z - MOON.alien.z);
+  if (d < 5) {
+    if (!moonQuest.done && crystalCount() === 6) {
+      moonQuest.done = true; moonSave(); alienSaid = 25; fanfare();
+      say('👽 Danke! Mein Ufo fliegt wieder! Hier: Raketenstiefel! Spring mal!', 7);
+      for (const s of [3, 6]) burst(MOON.ufo.x, MOON.y + 3, MOON.ufo.z, 60, s, FW_COLS, 2, 1, true, 0.15);
+    } else if (alienSaid <= 0) { alienSaid = 25; tone(700, 0.12, 'sine', 0.05, 500); setTimeout(() => tone(1100, 0.2, 'sine', 0.05, -600), 140); say(moonQuest.done ? '👽 Blip blop! Du bist mein bester Freund!' : '👽 Blip blop! Mein Ufo ist leer. Bringst du mir 6 blaue Kristalle?', 5); }
+  }
+}
+// Kugeln aus Würfeln: Erde und Mond, wie man sie aus dem All sieht
+function ballMesh(col) {
+  const o = [], R = 8, ins = (x, y, z) => Math.hypot(x, y, z) < R + 0.3;
+  for (let y = -R; y <= R; y++) for (let z = -R; z <= R; z++) for (let x = -R; x <= R; x++) {
+    if (!ins(x, y, z) || (ins(x + 1, y, z) && ins(x - 1, y, z) && ins(x, y + 1, z) && ins(x, y - 1, z) && ins(x, y, z + 1) && ins(x, y, z - 1))) continue;
+    vbox(o, x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5, col(x, y, z));
+  }
+  return new Float32Array(o);
+}
+const EARTH_BALL = ballMesh((x, y, z) => { const n = vnoise((x + z * 0.6 + 40) / 4, (y + z * 0.5 + 40) / 4, 81), c = vnoise((x - z + 60) / 3, (y * 2 + 60) / 3, 82); return Math.abs(y) > 6.6 || c > 0.72 ? [0.96, 0.98, 1] : n > 0.53 ? [0.3, 0.62, 0.27] : [0.17, 0.42, 0.85]; });
+const MOON_BALL = ballMesh((x, y, z) => { const n = vnoise((x + z + 40) / 2.5, (y - z * 0.4 + 40) / 2.5, 83), g = n > 0.62 ? 0.5 : 0.72 + n * 0.2; return [g, g, g * 1.03]; });
+const scaleM = k => new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1]);
+// Rakete: zwei verdrehte Quader geben ein Achteck
+const ROCKET = (() => {
+  const o = [], w = [0.95, 0.96, 0.98], r = [0.85, 0.13, 0.13], b = [0.12, 0.31, 0.82], d = [0.2, 0.21, 0.25];
+  const ring = (y0, y1, rad, col) => { for (const a of [0, Math.PI / 4]) obox(o, 0, (y0 + y1) / 2, 0, a, rad, (y1 - y0) / 2, rad * 0.42, col), obox(o, 0, (y0 + y1) / 2, 0, a + Math.PI / 2, rad, (y1 - y0) / 2, rad * 0.42, col); };
+  ring(0, 0.8, 0.9, d); ring(0.8, 4, 1.5, w); ring(4, 4.7, 1.53, r); ring(4.7, 8.5, 1.5, w); ring(8.5, 9.1, 1.53, b); ring(9.1, 10.2, 1.4, w);
+  [1.25, 1.05, 0.8, 0.5, 0.22].forEach((q, i) => ring(10.2 + i * 0.6, 10.8 + i * 0.6, q, r));
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2 + Math.PI / 4, s = Math.sin(a), c = Math.cos(a);
+    for (const [q, y0, y1] of [[1.7, 0.6, 3.6], [2.2, 0.2, 2.6], [2.7, -0.0, 1.5]]) obox(o, s * q, (y0 + y1) / 2, c * q, a, 0.12, (y1 - y0) / 2, 0.3, r);
+    const e = k * Math.PI / 2; for (const y of [6, 7.4]) { obox(o, Math.sin(e) * 1.5, y, Math.cos(e) * 1.5, e, 0.42, 0.42, 0.06, d); obox(o, Math.sin(e) * 1.53, y, Math.cos(e) * 1.53, e, 0.3, 0.3, 0.06, [0.5, 0.85, 1.05]); }
+  }
+  return new Float32Array(o);
+})();
+function flameMesh() {
+  const o = [];
+  for (const [rad, len, col] of [[0.75, 2.2, [1.4, 0.45, 0.1]], [0.5, 3.4, [1.4, 0.8, 0.2]], [0.28, 4.4, [1.4, 1.3, 0.8]]]) { const l = len * (0.8 + Math.random() * 0.4); obox(o, 0, -l / 2, 0, time * 3, rad, l / 2, rad, col); }
+  return o;
+}
+function drawRocket() {
+  const m = translate(rocket.x, rocket.y, rocket.z), f = flight;
+  drawArray(ROCKET, m);
+  if (f && (f.phase === 'lift' || f.phase === 'count' && f.said <= 2 || f.phase === 'land' && f.fire)) drawArray(flameMesh(), m);
+}
+function roverModel(v) {
+  const o = [], g = '#c9ccd2', gold = '#e0b43a', k = '#3a3b40';
+  vbox(o, -0.95, 0.6, -1.7, 0.95, 0.8, 1.7, g); vbox(o, -0.8, 0.8, -1.6, 0.8, 1.2, -0.8, gold);
+  for (const sx of [0.45, -0.45]) { vbox(o, sx - 0.3, 0.8, -0.4, sx + 0.3, 1.0, 0.2, '#f2f4f7'); vbox(o, sx - 0.3, 1, -0.5, sx + 0.3, 1.6, -0.35, '#f2f4f7'); }
+  for (const sx of [1, -1]) for (const z of [1.25, 0, -1.25]) vbox(o, sx > 0 ? 0.95 : -1.35, 0, z - 0.42, sx > 0 ? 1.35 : -0.95, 0.84, z + 0.42, k);
+  // Antennenschüssel
+  vbox(o, 0.6, 1.2, -1.3, 0.68, 2.4, -1.22, g); for (const [q, y] of [[0.25, 2.4], [0.45, 2.5], [0.6, 2.62]]) vbox(o, 0.64 - q, y, -1.26 - q, 0.64 + q, y + 0.1, -1.26 + q, '#f2f4f7');
+  for (const sx of [0.6, -0.6]) vbox(o, sx - 0.18, 0.62, 1.7, sx + 0.18, 0.8, 1.76, Object.assign([1.05, 1, 0.8], { glow: true }));
+  if (riding === v) { vbox(o, -0.7, 1.0, -0.35, -0.2, 1.7, 0.1, '#ffffff'); vbox(o, -0.72, 1.7, -0.4, -0.18, 2.25, 0.15, '#ffffff'); vbox(o, -0.64, 1.8, 0.15, -0.26, 2.12, 0.19, '#e0a02a'); }
+  return o;
+}
+function moonMesh() {
+  const o = [], A = MOON.alien, F = MOON.flag, U = MOON.ufo, gr = [0.35, 0.85, 0.35], dk = [0.05, 0.05, 0.08];
+  MOON.crystals.forEach(([x, z], i) => {
+    if (moonQuest.c >> i & 1) return;
+    const y = moonGround(x, z) + 1 + Math.sin(time * 2 + i) * 0.12, t = time * 1.5;
+    obox(o, x + 0.5, y, z + 0.5, t, 0.32, 0.45, 0.32, [0.3, 1.2, 1.5]); obox(o, x + 0.5, y, z + 0.5, t + 0.8, 0.2, 0.75, 0.2, [0.6, 1.4, 1.5]);
+    // Lichtstrahl, damit man ihn von weitem findet
+    obox(o, x + 0.5, y + 8, z + 0.5, t, 0.05, 7, 0.05, [0.3, 1.2, 1.5]);
+  });
+  // Außerirdischer: großer Kopf, drei Augen, Antennen; winkt dir zu
+  const m = [], b = Math.abs(Math.sin(time * 3)) * 0.12;
+  for (const s of [-1, 1]) { obox(m, s * 0.18, 0.2, 0, 0, 0.1, 0.2, 0.12, gr); obox(m, s * 0.42, 0.85 + b + (s > 0 ? 0.25 : 0), 0, 0, 0.07, 0.28, 0.07, gr); obox(m, s * 0.22, 1.95 + b, 0, 0, 0.03, 0.2, 0.03, gr); obox(m, s * 0.22, 2.2 + b, 0, 0, 0.08, 0.08, 0.08, [1.4, 0.4, 1.3]); }
+  obox(m, 0, 0.7 + b, 0, 0, 0.32, 0.34, 0.22, [0.55, 0.3, 0.8]); obox(m, 0, 1.4 + b, 0, 0, 0.5, 0.38, 0.4, gr);
+  for (const s of [-0.28, 0, 0.28]) { obox(m, s, 1.5 + b + (s ? 0 : 0.1), 0.41, 0, 0.11, 0.13, 0.02, [1, 1, 1]); obox(m, s, 1.5 + b + (s ? 0 : 0.1), 0.43, 0, 0.05, 0.07, 0.02, dk); }
+  obox(m, 0, 1.17 + b, 0.41, 0, 0.18, 0.04, 0.02, dk);
+  for (const v of transformed(m, { x: A.x, y: MOON.y, z: A.z, yaw: Math.atan2(pl.x - A.x, pl.z - A.z), pitch: 0 })) o.push(v);
+  // Ufo: steht am Boden, nach der Hilfe fliegt es Runden
+  const on = moonQuest.done, a = time * 0.4, ux = U.x + (on ? Math.cos(a) * 9 : 0), uz = U.z + (on ? Math.sin(a) * 9 : 0), uy = MOON.y + (on ? 9 + Math.sin(time) : 0.6);
+  for (const t of [0, Math.PI / 4]) { obox(o, ux, uy + 0.3, uz, time * (on ? 1 : 0) + t, 1.7, 0.2, 1.7, [0.6, 0.62, 0.7]); obox(o, ux, uy + 0.6, uz, time * (on ? 1 : 0) + t, 2.6, 0.16, 2.6, [0.75, 0.77, 0.85]); obox(o, ux, uy + 1.2, uz, t, 0.95, 0.5, 0.95, [0.45, 0.85, 0.95]); }
+  for (let k = 0; k < 8; k++) { const q = k / 8 * 6.283 + (on ? time : 0); obox(o, ux + Math.sin(q) * 2.5, uy + 0.6, uz + Math.cos(q) * 2.5, q, 0.18, 0.18, 0.18, on && (k + fl(time * 5)) % 2 ? [1.4, 1.2, 0.2] : [0.6, 0.15, 0.5]); }
+  if (!on) for (const [dx, dz] of [[1, 0], [-1, 1], [-1, -1]]) obox(o, ux + dx, MOON.y + 0.3, uz + dz, 0, 0.08, 0.35, 0.08, [0.4, 0.4, 0.45]);
+  // Flagge: Bananengelb mit blauem Stern
+  obox(o, F.x, MOON.y + 1.8, F.z, 0, 0.05, 1.8, 0.05, [0.85, 0.86, 0.9]); obox(o, F.x + 0.95, MOON.y + 2.95, F.z, 0, 0.9, 0.55, 0.03, [0.95, 0.83, 0.2]);
+  for (const t of [[0.35, 0.12], [0.12, 0.35], [0.24, 0.24]]) obox(o, F.x + 0.95, MOON.y + 2.95, F.z, 0, t[0], t[1], 0.05, [0.12, 0.31, 0.82]);
+  return o;
+}
+let moonPlane = null;
+function renderSpace(w, h) {
+  const f = flight, space = f && f.phase === 'space', sun = [1, 1, 0.98];
+  gl.clearColor(0.01, 0.01, 0.03, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(prog);
+  gl.uniform3f(U.uFog, 0.01, 0.01, 0.03); gl.uniform3f(U.uSun, ...sun); gl.uniform1f(U.uNight, 0);
+  let eye, at;
+  const far = 150;
+  if (space) {
+    const s = f.shake || 0, j = () => (Math.random() - 0.5) * s;
+    eye = [500 + f.x * 0.75 + j(), 503 + f.y * 0.75 + j(), 480]; at = [500 + f.x * 0.8, 500 + f.y * 0.8, 510];
+  } else if (f) ({ eye, at } = rocketCam());
+  else if (riding) {
+    const v = riding, want = [v.x - Math.sin(v.yaw) * 8, Math.max(v.y + 4, moonGround(v.x - Math.sin(v.yaw) * 8, v.z - Math.cos(v.yaw) * 8) + 1), v.z - Math.cos(v.yaw) * 8];
+    camPos = (camPos || want).map((c, i) => c + (want[i] - c) * 0.12); eye = camPos; at = [v.x + Math.sin(v.yaw) * 3, v.y + 1.4, v.z + Math.cos(v.yaw) * 3];
+  } else { const d = lookDir(); eye = [pl.x, pl.y + 1.62, pl.z]; at = eye.map((c, i) => c + d[i]); }
+  gl.uniform3f(U.uHLd, 0, -1, 0); gl.uniform2f(U.uHLc, 0.9, 0.001);
+  gl.uniformMatrix4fv(U.uProj, false, perspective(1.2, w / h, 0.05, 600)); gl.uniformMatrix4fv(U.uView, false, lookAt(eye, at));
+  gl.uniform1f(U.uAlpha, 1); gl.disable(gl.BLEND); gl.uniform2f(U.uFogR, 1e4, 2e4);
+  drawArray(starMesh, translate(...eye));
+  if (space) {
+    const k = clamp(f.t / 18, 0, 1), goal = onMoon ? MOON_BALL : EARTH_BALL, from = onMoon ? EARTH_BALL : MOON_BALL, size = (onMoon ? 2.2 : 3) + k * k * 11;
+    drawArray(goal, mul(mul(translate(500, 500 + 14 * (1 - k), 740), rotY(time * 0.06)), scaleM(size)));
+    if (k < 0.75) drawArray(from, mul(mul(translate(390 - k * 60, 440, 640 - k * 220), rotY(time * 0.06)), scaleM(5 * (1 - k * 0.5))));
+    const m = mul(mul(mul(translate(500 + f.x, 500 + f.y, 494), rotZ(-f.vx * 0.02)), rotX(Math.PI / 2 - f.sy * 0.02)), scaleM(0.6));
+    drawArray(ROCKET, m); drawArray(flameMesh(), m);
+    const o = [];
+    for (const q of f.things) {
+      const x = 500 + q.x, y = 500 + q.y, z = 500 + q.z;
+      if (q.rock) { obox(o, x, y, z, q.a, q.r, q.r * 0.8, q.r * 0.9, [0.5, 0.45, 0.42]); obox(o, x, y, z, q.a + 0.8, q.r * 0.8, q.r, q.r * 0.8, [0.42, 0.38, 0.36]); }
+      else { obox(o, x, y, z, q.a, 0.9, 0.28, 0.25, [1.5, 1.2, 0.3]); obox(o, x, y, z, q.a, 0.28, 0.9, 0.25, [1.5, 1.2, 0.3]); obox(o, x, y, z, q.a, 0.5, 0.5, 0.3, [1.5, 1.3, 0.5]); }
+    }
+    if (o.length) drawArray(o, IDENT);
+    return;
+  }
+  // Mond: die Erde steht groß am schwarzen Himmel
+  drawArray(EARTH_BALL, mul(mul(translate(eye[0] + 170, eye[1] + 95, eye[2] - 110), rotY(time * 0.03)), scaleM(3.6)));
+  gl.uniform2f(U.uFogR, far * 0.6, far); gl.uniformMatrix4fv(U.uModel, false, IDENT);
+  for (const c of chunks) if (c.op && c.op.n && Math.hypot(c.cx * CH + 8 - eye[0], c.cz * CH + 8 - eye[2]) < far + 24) { gl.bindBuffer(gl.ARRAY_BUFFER, c.op.buf); attribs(true); gl.drawArrays(gl.TRIANGLES, 0, c.op.n); }
+  if (!moonPlane) {
+    const o = [], q = (x0, z0, x1, z1) => quad(o, x0, z0, x1, z1, 14, [0.56, 0.56, 0.59]);
+    q(-300, -300, SX + 300, 0); q(-300, SZ, SX + 300, SZ + 300); q(-300, 0, 0, SZ); q(SX, 0, SX + 300, SZ); moonPlane = new Float32Array(o);
+  }
+  drawArray(moonPlane, IDENT); drawArray(moonMesh(), IDENT);
+  drawRocket();
+  drawArray(roverModel(rover), mul(mul(translate(rover.x, rover.y, rover.z), rotY(rover.yaw)), rotX(-rover.pitch)));
+  if (PARTS.length) drawArray(partsMesh(), IDENT);
+  if (target) drawTarget();
+}
+function rocketCam() {
+  const v = rocket, f = flight, j = f.phase === 'lift' ? 0.12 : 0, r = () => (Math.random() - 0.5) * j;
+  return { eye: [v.x - 17 + r(), Math.max(f.base + 5, v.y - 5) + r(), v.z + 15 + r()], at: [v.x, v.y + 6, v.z] };
+}
+function drawFlight(w, h) {
+  const f = flight;
+  if (f.phase === 'count') { const n = f.n - fl(f.t / 0.85), k = 1 - (f.t / 0.85) % 1; if (n > 0) txt(n, w / 2, h * 0.55, 70 + k * 50, n <= 3 ? '#ff5a4d' : '#ffd34d'); }
+  else if (f.phase === 'space') { txt(`⭐ ${f.stars} Sterne`, w / 2, h - 46, 20, '#ffd34d'); txt(`${f.home ? '🌍 Zur Erde' : '🌙 Zum Mond'}: noch ${Math.round((1 - f.t / 18) * 384)}.000 km`, w / 2, h - 20, 16); }
+  else {
+    txt(`🚀 Höhe ${Math.max(0, Math.round((rocket.y - f.base) * (f.phase === 'lift' ? 60 : 2)))} ${'m'}`, w / 2, h - 22, 18);
+    if (f.phase === 'land') txt(touchUI ? 'GAS = bremsen' : 'Taste W = bremsen', w / 2, h - 50, 18 + Math.sin(time * 6) * 1.5, '#ffd34d');
+  }
+}
+
+// ── Dino-Insel und Vulkan ───────────────────────────────────────────
+const dinoOk = (x, z) => inRect(x, z, DINO) && get(fl(x), DINO.y - 1, fl(z)) === GRASS && get(fl(x), DINO.y, fl(z)) === AIR;
+const DINOS = [['trex', 192, 172, 1.7, 1.9], ['brach', 176, 172, 1.5, 0.8], ['brach', 186, 170, 1.1, 0.9], ['raptor', 182, 175, 0.55, 3], ['raptor', 184, 176, 0.55, 3], ['raptor', 180, 176, 0.5, 3.2]]
+  .map(([kind, x, z, size, sp], i) => ({ kind, x: x + 0.5, z: z + 0.5, size, sp, yaw: i, phase: i, wait: i, tx: x, tz: z, roar: 0, cool: 6 }));
+const jeep = { type: 'car', jeep: true, label: 'Jeep', icon: '🚙', x: 177.8, y: SPACE.y, z: 146.5, yaw: 0, pitch: 0, roll: 0, speed: 0, len: 4, top: 14, turn: 1.9 };
+const trike = { type: 'car', dino: true, label: 'Triceratops', icon: '🦕', x: 183.5, y: DINO.y, z: 166.5, yaw: -1.2, pitch: 0, roll: 0, speed: 0, len: 3.4, top: 11, turn: 2.2, turnSpd: 2, step: 0 };
+vehicles.push(jeep, trike);
+const volc = { t: 10, phase: 'calm', bombs: [] };
+let dinoSeen = false, spaceSeen = false;
+const roarSound = v => { tone(150, 0.9, 'sawtooth', 0.09 * v, -95); tone(95, 1.1, 'square', 0.05 * v, -50); };
+function dinoUpdate(dt) {
+  if (!spaceSeen && inRect(pl.x, pl.z, SPACE)) { spaceSeen = true; say('🚀 Willkommen am Weltraumbahnhof! Geh zur Rakete und steig ein!', 5); }
+  const near = Math.hypot(pl.x - DINO.x, pl.z - DINO.z);
+  if (near > 110) return;
+  if (!dinoSeen && near < 30) { dinoSeen = true; say('🦖 Willkommen auf der Dino-Insel! Auf dem Triceratops kannst du reiten!', 6); }
+  // Abstand halten, damit keiner im anderen steckt
+  for (const d of DINOS) for (const q of [...DINOS, trike, jeep]) {
+    if (q === d) continue;
+    const dx = d.x - q.x, dz = d.z - q.z, l = Math.hypot(dx, dz) || 0.01, gap = d.size * 1.9 + (q.size || 1) * 1.9 - l;
+    if (gap > 0) { const s = Math.min(gap, dt * 3), nx = d.x + dx / l * s, nz = d.z + dz / l * s; if (dinoOk(nx, nz)) { d.x = nx; d.z = nz; } }
+  }
+  for (const d of DINOS) {
+    d.cool -= dt; d.roar = Math.max(0, d.roar - dt);
+    const pd = Math.hypot(pl.x - d.x, pl.z - d.z), hunt = d.kind === 'trex' && d.cool <= 0 && pd < 15 && Math.abs(pl.y - DINO.y) < 4;
+    if (hunt) {
+      if (!d.on) { d.on = true; d.roar = 1.3; roarSound(1); say(riding ? '🦖 ROAAAR! Der T-Rex rennt dir hinterher!' : '🦖 ROAAAR! Der T-Rex hat dich gesehen! Lauf!', 3); }
+      d.tx = pl.x; d.tz = pl.z;
+      if (pd < 3.2 && Math.abs(pl.y - DINO.y) < 2) {
+        d.cool = 14; d.on = false; d.wait = 2; tone(300, 0.3, 'sine', 0.06, 300);
+        say(riding ? '🦖 Der T-Rex hat dich eingeholt. Er will nur spielen!' : '👅 Schlabber! Der T-Rex hat dich abgeleckt. Er will nur spielen!', 4);
+        if (!riding) pl.vy = 7;
+      }
+    } else if (d.on) { d.on = false; d.cool = 5; }
+    if (d.wait > 0 && !hunt) { d.wait -= dt; continue; }
+    const dx = d.tx - d.x, dz = d.tz - d.z, l = Math.hypot(dx, dz), sp = d.sp * (hunt ? 2.1 : 1);
+    const want = Math.atan2(dx, dz);
+    d.yaw += clamp(angDiff(d.yaw, want), -dt * 3, dt * 3);
+    const st = Math.min(l, sp * dt), nx = d.x + (l ? dx / l : 0) * st, nz = d.z + (l ? dz / l : 0) * st;
+    d.way = (d.way || 0) + dt;
+    if (l < 0.6 || !dinoOk(nx, nz) || d.way > 9 && !hunt) {
+      // kommt er nicht zu dir hin, gibt er auf
+      if (hunt) { d.cool = 6; d.on = false; d.tx = d.x; d.tz = d.z; }
+      else {
+        d.way = 0;
+        d.wait = Math.random() * 3;
+        for (let k = 0; k < 12; k++) { const x = DINO.x0 + Math.random() * (DINO.x1 - DINO.x0), z = DINO.z0 + Math.random() * (DINO.z1 - DINO.z0); if (dinoOk(x, z)) { d.tx = x; d.tz = z; break; } }
+        if (d.kind === 'trex' && Math.random() < 0.4 && near < 60) { d.roar = 1.3; roarSound(clamp(1 - pd / 60, 0, 1)); }
+      }
+    } else { d.x = nx; d.z = nz; d.phase += sp * dt * 2.2 / d.size; }
+  }
+  volcanoUpdate(dt);
+}
+function volcanoUpdate(dt) {
+  const V = VULC, v = volc, pd = Math.hypot(pl.x - V.x, pl.z - V.z), vol = clamp(1 - pd / 110, 0, 1);
+  v.t -= dt;
+  if (Math.random() < dt * 5 && PARTS.length < 500) burst(V.x + Math.random() * 3 - 1.5, V.top, V.z + Math.random() * 3 - 1.5, 1, 0.8, [[0.35, 0.33, 0.35], [0.5, 0.48, 0.5]], 6, -1.4, false, 0.9);
+  if (v.phase === 'calm' && v.t < 0) { v.phase = 'warn'; v.t = 3.5; if (pd < 60) say('🌋 Es grummelt … Der Vulkan bricht gleich aus!', 3.5); tone(55, 3.2, 'sawtooth', 0.09 * vol, -12); }
+  else if (v.phase === 'warn' && v.t < 0) { v.phase = 'boom'; v.t = 13; tone(80, 1.6, 'sawtooth', 0.12 * vol, -45); burst(V.x, V.top, V.z, 90, 13, [[1.4, 0.5, 0.1], [1.4, 0.9, 0.2]], 2.5, 7, true, 0.4); }
+  else if (v.phase === 'boom') {
+    if (v.t < 0) { v.phase = 'calm'; v.t = 40 + Math.random() * 20; }
+    burst(V.x, V.top - 1, V.z, 2, 6, [[1.4, 0.45, 0.1], [1.4, 0.9, 0.2], [1.3, 0.25, 0.05]], 1.6, 6, true, 0.35);
+    if (Math.random() < dt * 4) { const a = Math.random() * 6.28, s = 3 + Math.random() * 7; v.bombs.push({ x: V.x, y: V.top, z: V.z, vx: Math.cos(a) * s, vy: 14 + Math.random() * 6, vz: Math.sin(a) * s }); tone(110, 0.3, 'square', 0.05 * vol, -60); }
+  }
+  for (const b of v.bombs) {
+    b.vy -= 12 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    PARTS.push({ x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, life: 0.6, max: 0.6, g: 0, col: [1.3, 0.5, 0.1], glow: true, size: 0.3 });
+    if (b.vy < 0 && b.y <= groundBelow(b.x, b.z, SY - 1).y + 0.3) { b.dead = true; burst(b.x, b.y + 0.4, b.z, 14, 4, [[1.4, 0.6, 0.1], [0.3, 0.28, 0.28]], 0.8, 9, false, 0.18); }
+  }
+  v.bombs = v.bombs.filter(b => !b.dead);
+  // Lava ist heiß: man hüpft wieder heraus
+  if (!riding && pl.onGround && get(fl(pl.x), fl(pl.y - 0.5), fl(pl.z)) === LAVA) { pl.vy = 12; pl.onGround = false; tone(1200, 0.25, 'sawtooth', 0.04, -900); say('🔥 Autsch, heiß! Das ist Lava!', 2); burst(pl.x, pl.y + 0.2, pl.z, 12, 2, [[1.4, 0.6, 0.1]], 0.6, 4, true, 0.1); }
+}
+// Dinos aus Quadern, vorne ist +z; ph bewegt die Beine
+function dinoModel(kind, ph, roar) {
+  const o = [], sw = Math.sin(ph) * 0.35, tl = Math.sin(time * 1.6 + ph * 0.3) * 0.25, eye = '#101014';
+  if (kind === 'trex' || kind === 'raptor') {
+    const c = kind === 'trex' ? '#6f8f3a' : '#c9792e', b = kind === 'trex' ? '#c9c98a' : '#ecd9a8', s = kind === 'trex' ? '#4f6a28' : '#7a3f14', jaw = roar > 0 ? 0.35 : 0.06;
+    for (const q of [-1, 1]) {
+      vbox(o, q * 0.42 - 0.2, 0.9, -0.45 + sw * q * 0.4, q * 0.42 + 0.2, 1.7, 0.3 + sw * q * 0.4, c); vbox(o, q * 0.42 - 0.14, 0.15, -0.25 + sw * q, q * 0.42 + 0.14, 1.0, 0.05 + sw * q, c); vbox(o, q * 0.42 - 0.2, 0, -0.25 + sw * q, q * 0.42 + 0.2, 0.18, 0.4 + sw * q, s);
+      vbox(o, q * 0.5 - 0.07, 1.5, 0.75, q * 0.5 + 0.07, 1.65, 1.15, c); vbox(o, q * 0.36 - 0.06, 2.82, 1.55, q * 0.36 + 0.06, 2.95, 1.7, '#ffd34d'); vbox(o, q * 0.4 - 0.03, 2.84, 1.6, q * 0.4 + 0.03, 2.93, 1.68, eye);
+    }
+    vbox(o, -0.5, 1.2, -0.8, 0.5, 2.1, 0.8, c); vbox(o, -0.42, 1.12, -0.6, 0.42, 1.3, 0.8, b); vbox(o, -0.35, 1.7, 0.6, 0.35, 2.6, 1.2, c);
+    vbox(o, -0.38, 2.45, 0.9, 0.38, 3.1, 1.6, c); vbox(o, -0.32, 2.5, 1.6, 0.32, 2.95, 2.3, c); vbox(o, -0.3, 2.28 - jaw, 1.2, 0.3, 2.46 - jaw, 2.2, b);
+    for (let z = 1.65; z < 2.25; z += 0.18) for (const q of [-0.28, 0.24]) vbox(o, q, 2.4, z, q + 0.05, 2.5, z + 0.08, '#ffffff');
+    [[0.38, 1.35, 2.0], [0.28, 1.45, 1.95], [0.18, 1.55, 1.9], [0.1, 1.65, 1.88]].forEach(([w, y0, y1], i) => vbox(o, -w + tl * i * 0.5, y0, -1.4 - i * 0.6, w + tl * i * 0.5, y1, -0.8 - i * 0.6, i % 2 ? s : c));
+    for (let z = -0.6; z < 0.7; z += 0.4) vbox(o, -0.3, 2.1, z, 0.3, 2.14, z + 0.18, s);
+  } else if (kind === 'brach') {
+    const c = '#5f8fa8', b = '#a9c7d1', s = '#47707f';
+    for (const q of [-1, 1]) for (const z of [0.95, -0.95]) vbox(o, q * 0.5 - 0.2, 0, z - 0.22 + sw * 0.5 * q * Math.sign(z), q * 0.5 + 0.2, 1.5, z + 0.22 + sw * 0.5 * q * Math.sign(z), s);
+    vbox(o, -0.75, 1.3, -1.4, 0.75, 2.5, 1.4, c); vbox(o, -0.6, 1.2, -1.2, 0.6, 1.35, 1.2, b);
+    for (let i = 0; i < 6; i++) vbox(o, -0.36 + i * 0.025 + tl * i * 0.06, 2.0 + i * 0.6, 1.2 + i * 0.22, 0.36 - i * 0.025 + tl * i * 0.06, 2.75 + i * 0.6, 1.8 + i * 0.22, c);
+    const hx0 = tl * 0.36; vbox(o, hx0 - 0.3, 5.5, 2.3, hx0 + 0.3, 6.0, 3.3, c); vbox(o, hx0 - 0.26, 5.4, 2.6, hx0 + 0.26, 5.52, 3.25, b);
+    for (const q of [-1, 1]) vbox(o, hx0 + q * 0.31 - 0.03, 5.75, 2.65, hx0 + q * 0.31 + 0.03, 5.9, 2.8, eye);
+    for (let i = 0; i < 5; i++) vbox(o, -0.4 + i * 0.07 - tl * i * 0.2, 1.7 - i * 0.14, -2 - i * 0.6, 0.4 - i * 0.07 - tl * i * 0.2, 2.3 - i * 0.2, -1.4 - i * 0.6, c);
+  } else {
+    const c = '#8a6fae', b = '#cdbfe0', h = '#f4ecd2';
+    for (const q of [-1, 1]) {
+      for (const z of [0.8, -0.8]) vbox(o, q * 0.5 - 0.2, 0, z - 0.2 + sw * 0.6 * q * Math.sign(z), q * 0.5 + 0.2, 0.9, z + 0.2 + sw * 0.6 * q * Math.sign(z), '#6d558c');
+      for (let i = 0; i < 3; i++) vbox(o, q * 0.34 - 0.08 + i * 0.02, 1.75 + i * 0.12, 1.75 + i * 0.3, q * 0.34 + 0.08 - i * 0.02, 1.9 + i * 0.12, 2.05 + i * 0.3, h);
+      vbox(o, q * 0.46 - 0.03, 1.45, 1.6, q * 0.46 + 0.03, 1.6, 1.75, eye);
+    }
+    vbox(o, -0.75, 0.7, -1.3, 0.75, 1.7, 1.2, c); vbox(o, -0.6, 0.62, -1.1, 0.6, 0.75, 1.1, b);
+    vbox(o, -1.0, 1.1, 1.15, 1.0, 2.4, 1.35, c); vbox(o, -0.8, 1.3, 1.35, 0.8, 2.2, 1.38, b); vbox(o, -0.45, 0.75, 1.35, 0.45, 1.75, 2.1, c); vbox(o, -0.28, 0.75, 2.1, 0.28, 1.3, 2.45, b); vbox(o, -0.07, 1.3, 2.25, 0.07, 1.65, 2.4, h);
+    [[0.35, 0.8, 1.4], [0.22, 0.85, 1.25], [0.1, 0.9, 1.1]].forEach(([w, y0, y1], i) => vbox(o, -w - tl * i * 0.3, y0, -1.8 - i * 0.5, w - tl * i * 0.3, y1, -1.3 - i * 0.5, c));
+    vbox(o, -0.4, 1.7, -0.5, 0.4, 1.8, 0.4, '#8b5a2b');
+  }
+  return o;
+}
+function jeepModel(v) {
+  const o = [], c = '#c8a24a', s = '#3f7a3a', k = '#1c1c1e';
+  vbox(o, -1, 0.5, -2, 1, 1.1, 2, c); vbox(o, -0.9, 1.1, 0.8, 0.9, 1.25, 1.95, c);
+  for (const z of [-1.8, -0.5, 1.1]) vbox(o, -1.02, 0.6, z, 1.02, 0.95, z + 0.5, s);
+  for (const sx of [0.88, -0.96]) for (const z of [-1.9, 0.65]) vbox(o, sx, 1.1, z, sx + 0.08, 2.2, z + 0.08, k);
+  vbox(o, -0.98, 2.2, -1.95, 0.98, 2.28, 0.8, s); vbox(o, -0.88, 1.2, 0.68, 0.88, 1.3, 0.72, k); vbox(o, -0.8, 1.1, -0.4, 0.8, 1.6, -0.25, '#6b4a22');
+  for (const sx of [1, -1]) for (const z of [1.25, -1.25]) vbox(o, sx > 0 ? 0.75 : -1.12, 0, z - 0.45, sx > 0 ? 1.12 : -0.75, 0.86, z + 0.45, k);
+  vbox(o, -0.4, 0.7, -2.25, 0.4, 1.5, -2, k);
+  for (const sx of [0.65, -0.65]) { vbox(o, sx - 0.2, 0.75, 2, sx + 0.2, 1, 2.05, Object.assign([1, 0.96, 0.8], { glow: true })); vbox(o, sx - 0.2, 0.7, -2.05, sx + 0.2, 0.85, -2, Object.assign([0.9, 0.1, 0.12], { glow: v.braking })); }
+  return o;
+}
+function drawDinos() {
+  for (const d of DINOS) drawArray(dinoModel(d.kind, d.phase, d.roar), mul(mul(translate(d.x, DINO.y, d.z), rotY(d.yaw)), scaleM(d.size)));
+  const o = [], V = VULC;
+  // Flugsaurier kreisen um den Vulkan
+  for (let k = 0; k < 3; k++) {
+    const a = time * 0.35 + k * 2.1, R = 13 + k * 2, x = V.x + Math.cos(a) * R, y = V.top + 6 + k * 2 + Math.sin(time + k), z = V.z + Math.sin(a) * R, yaw = Math.atan2(-Math.sin(a), Math.cos(a)), fp = Math.sin(time * 4 + k) * 0.5, m = [], c = [0.62, 0.4, 0.28];
+    obox(m, 0, 0, 0, 0, 0.22, 0.2, 0.8, c); obox(m, 0, 0.15, 1.1, 0, 0.14, 0.14, 0.4, c); obox(m, 0, 0.1, 1.7, 0, 0.06, 0.06, 0.35, [0.9, 0.7, 0.3]); obox(m, 0, 0.35, 0.75, 0, 0.05, 0.1, 0.35, [0.85, 0.25, 0.15]);
+    for (const s of [-1, 1]) { obox(m, s * 0.8, fp * 0.5, 0.1, 0, 0.6, 0.04, 0.5, [0.75, 0.52, 0.36]); obox(m, s * 1.9, fp * 1.4, 0, 0, 0.55, 0.04, 0.32, c); }
+    for (const q of transformed(m, { x, y, z, yaw, pitch: 0 })) o.push(q);
+  }
+  for (const [dx, dz] of [[-0.18, 0.1], [0.2, 0.15], [0, -0.2]]) obox(o, 187.5 + dx, DINO.y + 0.22, 168.5 + dz, 0.4, 0.15, 0.22, 0.15, [0.95, 0.9, 0.75]);
+  for (const b of volc.bombs) obox(o, b.x, b.y, b.z, time * 5, 0.4, 0.4, 0.4, [1.4, 0.4, 0.1]);
+  drawArray(o, IDENT);
+}
 
 // ── Ablauf ──────────────────────────────────────────────────────────
 function start() {
@@ -4362,10 +4884,12 @@ function update(dt) {
   if (msg) { msg.t -= dt; if (msg.t <= 0) msg = null; }
   if (resetArmed > 0) resetArmed -= dt;
   if (state !== 'play') return;
-  updateTime(dt);
   const inp = inputs();
   rideInp = inp;
-  if (riding) {
+  if (onMoon || flight && flight.phase === 'space') { if (flight) { rocketUpdate(dt, inp); if (flight) { pl.x = rocket.x; pl.y = rocket.y; pl.z = rocket.z; } } else moonUpdate(dt, inp); partsStep(dt); return; }
+  updateTime(dt);
+  if (flight) { rocketUpdate(dt, inp); if (onMoon || flight && flight.phase === 'space') return; if (flight) { pl.x = rocket.x; pl.y = rocket.y; pl.z = rocket.z; } target = null; }
+  else if (riding) {
     if (riding.type === 'train') driveTrain(riding, dt, inp);
     else if (riding.type === 'car' || riding.type === 'bus' || riding.type === 'ski') {
       driveCar(riding, dt, inp);
@@ -4395,6 +4919,7 @@ function update(dt) {
   lakeLife(dt);
   seaUpdate(dt);
   isleUpdate(dt);
+  dinoUpdate(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
   if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 20) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
@@ -4419,11 +4944,24 @@ function headlight(eye) {
   gl.uniform2f(U.uHLc, cone, state === 'play' ? range : 0.001);
 }
 
+// Rahmen um den Block, auf den du zeigst
+function drawTarget() {
+  const { x, y, z } = target, e = 0.003, a = [x - e, y - e, z - e], b = [x + 1 + e, y + 1 + e, z + 1 + e], o = [];
+  const P = (i, j, k) => [i ? b[0] : a[0], j ? b[1] : a[1], k ? b[2] : a[2]];
+  for (const [p, q] of [[[0, 0, 0], [1, 0, 0]], [[0, 1, 0], [1, 1, 0]], [[0, 0, 1], [1, 0, 1]], [[0, 1, 1], [1, 1, 1]], [[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]],
+    [[0, 0, 1], [0, 1, 1]], [[1, 0, 1], [1, 1, 1]], [[0, 0, 0], [0, 0, 1]], [[1, 0, 0], [1, 0, 1]], [[0, 1, 0], [0, 1, 1]], [[1, 1, 0], [1, 1, 1]]])
+    for (const c of [P(...p), P(...q)]) o.push(c[0], c[1], c[2], WHITE_UV[0], WHITE_UV[1], 0.1, 0.1, 0.1);
+  drawArray(o, IDENT, gl.LINES);
+}
+
 // ── Zeichnen ────────────────────────────────────────────────────────
 function render() {
   const w = glc.width, h = glc.height;
   gl.viewport(0, 0, w, h);
+  if (onMoon || flight && flight.phase === 'space') { renderSpace(w, h); return; }
   const S = sky();
+  // Beim Raketenflug wird der Himmel nach oben hin schwarz
+  if (flight) { const k = clamp((rocket.y - 75) / 110, 0, 1); S.col = mixv(S.col, [0.01, 0.01, 0.03], k); S.night = Math.max(S.night, k); }
   gl.clearColor(S.col[0], S.col[1], S.col[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(prog);
   gl.uniform3f(U.uFog, ...S.col); gl.uniform3f(U.uSun, ...S.sun); gl.uniform1f(U.uNight, S.night);
@@ -4431,7 +4969,8 @@ function render() {
   if (state === 'title') {
     const a = time * 0.08;
     eye = [64 + Math.sin(a) * 40, SPAWN.y + 22, 50 + Math.cos(a) * 40]; at = [64, SPAWN.y + 2, 50];
-  } else if (riding && riding.kind === 'bumper') {
+  } else if (flight) { ({ eye, at } = rocketCam()); far = 160; }
+  else if (riding && riding.kind === 'bumper') {
     const v = riding, fx = Math.sin(v.seatYaw), fz = Math.cos(v.seatYaw);
     eye = [clamp(v.seat.x - fx * 3.2, BUMP.x0 - 1.5, BUMP.x1 + 1.5), v.seat.y + 2.7, clamp(v.seat.z - fz * 3.2, BUMP.z0 - 1.5, BUMP.z1 + 1.5)];
     at = [v.seat.x + fx * 2, v.seat.y + 0.4, v.seat.z + fz * 2];
@@ -4455,6 +4994,14 @@ function render() {
     camPos = camPos.map((c, i) => c + (want[i] - c) * k);
     eye = camPos; at = [v.x + Math.sin(v.yaw) * 3, v.y + 1.4, v.z + Math.cos(v.yaw) * 3];
     if (v.type === 'plane' || v.type === 'heli') far = 150;
+    // Beim Löschen von oben über das Auto auf die Flammen schauen
+    const fi = v.svc === 'fire' && Math.abs(v.speed) < 1.5 && mission.fire;
+    if (fi && Math.hypot(v.x - fi.x, v.z - fi.z) < 13) {
+      const l = Math.hypot(v.x - fi.x, v.z - fi.z) || 1, x = v.x + (v.x - fi.x) / l * 5, z = v.z + (v.z - fi.z) / l * 5;
+      let y = fi.top + 5;
+      while (y < 40 && (solidAt(x, y, z) || solidAt(x, y - 1, z))) y++;
+      eye = camPos = [x, y, z]; at = [fi.x, fi.top - 1, fi.z];
+    }
     // Im Tunnel: Kamera knapp über dem zweiten Wagen, der fährt immer mitten im Tunnel
     if (v.line === 'U') {
       const c1 = v.cars[1], c0 = v.cars[0];
@@ -4508,6 +5055,7 @@ function render() {
     drawArray(SLIDE2_MESH, IDENT); drawArray(isleMesh(), IDENT);
     if (Math.hypot(eye[0] - CHEST.x, eye[2] - CHEST.z) < 22) { gl.uniform3f(U.uSun, 2.4, 2.2, 1.9); gl.uniform2f(U.uHLc, 0.9, 0.001); drawArray(caveMesh(), IDENT); gl.uniform3f(U.uSun, ...S.sun); headlight(eye); }
   }
+  if (Math.hypot(eye[0] - DINO.x, eye[2] - DINO.z) < far + 25) drawDinos();
   if (ice && !riding) drawArray(iceMesh(eye), IDENT);
   if (chase) drawArray(chaseMesh(), IDENT);
   const pm = peopleMesh(eye); if (pm.length) drawArray(pm, IDENT);
@@ -4522,22 +5070,15 @@ function render() {
   }
   for (const v of vehicles) {
     if (v.type === 'ride') continue;
+    if (v === rocket) { drawRocket(); continue; }
     if (v.type === 'train') {
       v.cars.forEach((c, i) => drawArray(v.def[i].model(v), mul(translate(c.x, c.y, c.z), rotY(c.yaw + (v.def[i].back ? Math.PI : 0)))));
       continue;
     }
     const m = mul(mul(mul(translate(v.x, v.y, v.z), rotY(v.yaw)), rotX(-v.pitch)), rotZ(v.roll));
-    drawArray(v.type === 'ski' ? skierModel(v) : v.type === 'car' ? (v.moto ? motoModel(v) : v.svc ? svcModel(v) : carModel(v)) : v.type === 'bus' ? BUS : v.type === 'plane' ? planeModel(v) : v.type === 'heli' ? heliModel(v) : v.model ? shipMesh(v) : boatModel(v), m);
+    drawArray(v.type === 'ski' ? skierModel(v) : v.type === 'car' ? (v.jeep ? jeepModel(v) : v.dino ? dinoModel('trike', v.step * 1.6, 0) : v.moto ? motoModel(v) : v.svc ? svcModel(v) : carModel(v)) : v.type === 'bus' ? BUS : v.type === 'plane' ? planeModel(v) : v.type === 'heli' ? heliModel(v) : v.model ? shipMesh(v) : boatModel(v), m);
   }
-  // Rahmen um den Block, auf den du zeigst
-  if (target) {
-    const { x, y, z } = target, e = 0.003, a = [x - e, y - e, z - e], b = [x + 1 + e, y + 1 + e, z + 1 + e], o = [];
-    const P = (i, j, k) => [i ? b[0] : a[0], j ? b[1] : a[1], k ? b[2] : a[2]];
-    for (const [p, q] of [[[0, 0, 0], [1, 0, 0]], [[0, 1, 0], [1, 1, 0]], [[0, 0, 1], [1, 0, 1]], [[0, 1, 1], [1, 1, 1]], [[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]],
-      [[0, 0, 1], [0, 1, 1]], [[1, 0, 1], [1, 1, 1]], [[0, 0, 0], [0, 0, 1]], [[1, 0, 0], [1, 0, 1]], [[0, 1, 0], [0, 1, 1]], [[1, 1, 0], [1, 1, 1]]])
-      for (const c of [P(...p), P(...q)]) o.push(c[0], c[1], c[2], WHITE_UV[0], WHITE_UV[1], 0.1, 0.1, 0.1);
-    drawArray(o, IDENT, gl.LINES);
-  }
+  if (target) drawTarget();
   // Sonne, Mond und Sterne: weit weg, ohne Nebel, wandern mit der Uhrzeit
   gl.uniform2f(U.uFogR, 1e4, 2e4);
   const sd = [Math.cos(S.a), Math.sin(S.a), 0.25], sl = Math.hypot(...sd), at3 = k => translate(eye[0] + sd[0] / sl * k, eye[1] + sd[1] / sl * k, eye[2] + sd[2] / sl * k);
@@ -4595,8 +5136,10 @@ function drawHUD() {
       if (i === sel) { hx.strokeStyle = '#fff'; hx.lineWidth = 3; hx.strokeRect(x + 1.5, hb.y + 1.5, hb.slot - 3, hb.slot - 3); }
     });
     txt(BL[HOTBAR[sel]].name, w / 2, hb.y + hb.h + 14, 14, '#fff', 'center', 800);
-    if (inStadium(pl.x, pl.z)) txt(`⚽ Blau ${score.blue} : ${score.red} Rot`, w / 2, h - 22, 18, '#ffd34d', 'center', 900);
-  } else {
+    if (onMoon) txt(moonQuest.done ? '👢 Raketenstiefel an' : `💎 ${crystalCount()} von 6 Kristallen`, w / 2, h - 22, 18, '#8fe9ff');
+    else if (inStadium(pl.x, pl.z)) txt(`⚽ Blau ${score.blue} : ${score.red} Rot`, w / 2, h - 22, 18, '#ffd34d', 'center', 900);
+  } else if (flight) drawFlight(w, h);
+  else {
     const v = riding;
     txt(`${vname(v)} · ${Math.round(Math.abs(v.speed) * 3.6 * (v.type === 'plane' ? 2 : v.type === 'train' ? 2.2 : 1.5))} km/h`, w / 2, h - 22, 17);
     if (v.type === 'train') {
@@ -4626,7 +5169,7 @@ function drawHUD() {
     hx.save(); hx.translate(d.x + d.w / 2, d.y + d.h / 2); hx.scale(pulse, pulse);
     rr(-d.w / 2, -d.h / 2, d.w, d.h, 14); hx.fillStyle = riding ? 'rgba(0,0,0,0.5)' : 'rgba(31,79,209,0.88)'; hx.fill();
     hx.strokeStyle = 'rgba(255,255,255,0.7)'; hx.lineWidth = 2; hx.stroke();
-    txt(riding ? '🚪 Aussteigen' : iceShown() ? '🍦 Eis holen' : chestShown() ? '🏴‍☠️ Truhe öffnen' : !v ? (heist ? '🪜 Zurück nach oben' : '🍌 Mission starten') : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : `${vicon(v)} Einsteigen`, 0, 0, 17);
+    txt(riding ? '🚪 Aussteigen' : iceShown() ? '🍦 Eis holen' : chestShown() ? '🏴‍☠️ Truhe öffnen' : !v ? (heist ? '🪜 Zurück nach oben' : '🍌 Mission starten') : v.kind === 'lift' ? (liftLevel() === BASE.y ? '🏢 In die Halle' : '🕵️ Geheimknopf') : v === rocket ? (onMoon ? '🌍 Zurück zur Erde' : '🚀 Zum Mond fliegen') : v.dino ? '🦕 Reiten' : `${vicon(v)} Einsteigen`, 0, 0, 17);
     hx.restore();
     if (!touchUI) txt('Taste E', d.x + d.w / 2, d.y + d.h + 12, 12, '#fff', 'center', 700);
   }
@@ -4673,7 +5216,7 @@ function drawHUD() {
   } else {
     const r = Math.min(W(), H()) * 0.13;
     hx.strokeStyle = 'rgba(255,255,255,0.3)'; hx.lineWidth = 2; hx.beginPath(); hx.arc(28 + r, h - 28 - r, r, 0, 7); hx.stroke();
-    if (!riding || riding.type !== 'train') txt(riding ? (riding.type === 'plane' ? 'lenken + hoch/runter' : 'lenken') : 'laufen', 28 + r, h - 28 - r, 13, 'rgba(255,255,255,0.8)', 'center', 700);
+    if (!riding || riding.type !== 'train') txt(riding ? (riding.type === 'plane' || flight ? 'lenken + hoch/runter' : 'lenken') : 'laufen', 28 + r, h - 28 - r, 13, 'rgba(255,255,255,0.8)', 'center', 700);
   }
 }
 function drawTitle() {
@@ -4682,7 +5225,7 @@ function drawTitle() {
   const big = clamp(w / 10, 32, 76);
   txt('🧱 MEGA BLOCKS', w / 2, h * 0.2, big, '#ffd34d');
   txt('Bauen, fahren, fliegen und Boot fahren, bei Tag und Nacht', w / 2, h * 0.2 + big * 0.95, clamp(w / 30, 14, 22), '#fff', 'center', 700);
-  txt('🚓 Auto  ·  🚌 Bus  ·  🚄 TGV  ·  🚇 U-Bahn  ·  ✈️ Flugzeug  ·  🚤 Boot', w / 2, h * 0.44, clamp(w / 32, 13, 20), '#fff', 'center', 800);
+  txt('🚓 Auto  ·  🚌 Bus  ·  🚄 TGV  ·  🚇 U-Bahn  ·  ✈️ Flugzeug  ·  🚤 Boot  ·  🚀 Rakete', w / 2, h * 0.44, clamp(w / 32, 13, 20), '#fff', 'center', 800);
   const b = startBtn(), pulse = 1 + Math.sin(time * 4) * 0.03;
   hx.save(); hx.translate(b.x + b.w / 2, b.y + b.h / 2); hx.scale(pulse, pulse);
   rr(-b.w / 2, -b.h / 2, b.w, b.h, b.h / 2); hx.fillStyle = '#2e9e48'; hx.fill();
