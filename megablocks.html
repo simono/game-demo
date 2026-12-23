@@ -398,6 +398,9 @@ function generate() {
   buildAutobahn(plazaH);
   // auf der Leuchtturminsel bleiben Bahnsteig und Treppe dünn, darunter ist Platz; die Pfeiler setzt buildSeaIsle
   for (let z = 49; z <= 70; z++) for (let x = 162; x <= 194; x++) clearTop[z * SX + x] = TRACK.y - 2;
+  // zuerst die Inseln, dann graben sich die U-Bahn-Tunnel hindurch
+  buildSpace();
+  buildDinoIsle();
   buildTrack(plazaH);
   buildBase();
   buildVault();
@@ -406,8 +409,6 @@ function generate() {
   buildServices();
   buildWreck();
   buildSeaIsle();
-  buildSpace();
-  buildDinoIsle();
   SPAWN = { x: 64.5, z: 30.5, y: plazaH };
 }
 function buildWreck() {
@@ -442,6 +443,7 @@ const SWITCHES = {
   W5: { straight: 'UR2', turn: 'UF', div: false, label: 'Flughafen & Park' },
   W6: { straight: 'BB1', turn: 'BM', div: true, label: 'Schneeberg' },
   W7: { straight: 'M3b', turn: 'MI', div: true, label: 'Leuchtturminsel' },
+  W9: { straight: 'UF4', turn: 'UN', div: true, label: 'Rakete & Dino-Insel' },
   W8: { straight: 'UF2', turn: 'UI', div: true, label: 'Leuchtturm (Meerestunnel)' },
 };
 (function trackNet() {
@@ -474,8 +476,11 @@ const SWITCHES = {
   // Linie zum Freizeitpark und Flughafen: zweigt an W5 nach Osten ab, unter Park und Flughafen durch, und von Westen zurück in den Ring
   seg('UF', [A(94, 52, 180, 90), L(94, 62, 104, 62), A(104, 72, -90, 0)], 'W8', UY);
   seg('UF2', [L(114, 72, 114, 100)], 'UF3', UY);
-  seg('UF3', [A(124, 100, 180, 90), L(124, 110, 140, 110), A(140, 120, -90, 0), L(150, 120, 150, 130),
-    A(140, 130, 0, 90), L(140, 140, 130, 140),
+  seg('UF3', [A(124, 100, 180, 90), L(124, 110, 140, 110)], 'W9', UY);
+  seg('UF4', [A(140, 120, -90, 0), L(150, 120, 150, 130), A(140, 130, 0, 90)], 'UF5', UY);
+  // Meerestunnel zum Weltraumbahnhof und unter der Dino-Insel herum zurück
+  seg('UN', [L(140, 110, 180, 110), A(180, 120, -90, 0), L(190, 120, 190, 180), A(180, 180, 0, 90), L(180, 190, 176, 190), A(176, 180, 90, 180), L(166, 180, 166, 150), A(156, 150, 0, -90), L(156, 140, 140, 140)], 'UF5', UY);
+  seg('UF5', [L(140, 140, 130, 140),
     // Bogen nach Süden unter die Talstation der Seilbahn am Schneeberg
     A(130, 150, -90, -180), L(120, 150, 120, 158), A(110, 158, 0, 90), L(110, 168, 86, 168), A(86, 158, 90, 180), L(76, 158, 76, 150), A(66, 150, 0, -90), L(66, 140, 22, 140), A(22, 130, 90, 180), L(12, 130, 12, 94), A(22, 94, 180, 270), A(22, 74, 90, 0)], 'UW2', UY);
   seg('UC', [A(52, 52, -90, 0), L(62, 52, 62, 74), A(52, 74, 0, 90)], 'UW', UY);
@@ -495,10 +500,12 @@ const NEW_STATIONS = [
   { seg: 'UR', at: [73, 42], name: 'Polizei', toward: [73, 20], from: 5, to: -21, stairAt: 1 },
   { seg: 'UR2', at: [84, 74], name: 'Am See', toward: [60, 74], from: 5, to: -21, stairAt: -18, along: true },
   { seg: 'UR2', at: [53, 84], name: 'Wiese', toward: [60, 100], from: 0.5, to: -21, stairAt: -4, along: true },
-  { seg: 'UF3', at: [134, 110], name: 'Freizeitpark', toward: [134, 100], from: 5, to: -21, stairAt: -3, along: true },
-  { seg: 'UF3', at: [96, 168], name: 'Schneeberg', toward: [96, 158], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'UF3', at: [134, 110], name: 'Freizeitpark', toward: [134, 100], from: 4, to: -21, stairAt: -3, along: true },
+  { seg: 'UF5', at: [96, 168], name: 'Schneeberg', toward: [96, 158], from: 5, to: -21, stairAt: -6, along: true },
   { seg: 'BM', at: [127.5, 170], name: 'Schneeberg', toward: [135, 170], from: 6, to: -14, stairAt: -4 },
-  { seg: 'UF3', at: [50, 140], name: 'Terminal', toward: [50, 120], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'UF5', at: [50, 140], name: 'Terminal', toward: [50, 120], from: 5, to: -21, stairAt: -6, along: true },
+  { seg: 'UN', at: [190, 148], name: 'Weltraumbahnhof', toward: [170, 148], from: 5, to: -21, stairAt: -16 },
+  { seg: 'UN', at: [190, 179], name: 'Dino-Insel', toward: [170, 179], from: 1, to: -21, stairAt: -5 },
   { seg: 'C1', at: [94, 70], name: 'Insel', toward: [100, 70], from: 6, to: -12, stairAt: -4, along: true },
   { seg: 'UC', at: [62, 74], name: 'Mitte', toward: [40, 64], from: 5, to: -21, stairAt: -4 },
 ];
@@ -1319,7 +1326,7 @@ function buildDinoIsle() {
     const a = a0 + Math.sin(r * 0.45) * 0.25;
     for (const o of [-0.5, 0.5]) { const x = fl(V.x + Math.sin(a) * r + Math.cos(a) * o), z = fl(V.z + Math.cos(a) * r - Math.sin(a) * o), h = heights[z * SX + x]; if (h > Y) setRaw(x, h - 1, z, LAVA); }
   }
-  for (const [x, z, t] of [[169, 168, 5], [171, 177, 4], [199, 168, 5], [196, 176, 4], [168, 188, 5]]) if (heights[z * SX + x] >= Y) palm(x, heights[z * SX + x], z, t);
+  for (const [x, z, t] of [[169, 168, 5], [167, 180, 4], [199, 168, 5], [196, 176, 4], [168, 188, 5]]) if (heights[z * SX + x] >= Y) palm(x, heights[z * SX + x], z, t);
   // Nest mit Dino-Eiern
   for (const [x, z] of [[186, 168], [187, 167], [188, 168], [187, 169]]) setRaw(x, Y, z, LOG);
   // Tor am Ende der Brücke
@@ -3011,11 +3018,11 @@ const TRAIN_CARS = trainCars(PC, COACH);
 const RED_CARS = trainCars(powerCar('#c8322c'), coachModel('#c8322c')), GREEN_CARS = trainCars(powerCar('#2e9e48'), coachModel('#2e9e48'));
 const TRAIN_NAME = { tgv: 'TGV', rex: 'Henrik-Express', isl: 'Inselblitz' };
 // U-Bahn in den Farben von Henrik Airlines: weiß, grün, blau
-function ubahnCar(cab) {
+function ubahnCar(cab, c1 = '#2e9e48', c2 = '#1f4fd1') {
   const o = [];
   vbox(o, -1.15, 0.35, -3.5, 1.15, 2.75, 3.5, '#eef1f4');
-  vbox(o, -1.17, 0.5, -3.4, 1.17, 1.0, 3.4, '#2e9e48');
-  vbox(o, -1.17, 1.0, -3.4, 1.17, 1.2, 3.4, '#1f4fd1');
+  vbox(o, -1.17, 0.5, -3.4, 1.17, 1.0, 3.4, c1);
+  vbox(o, -1.17, 1.0, -3.4, 1.17, 1.2, 3.4, c2);
   for (const z of cab ? [-2.3, -0.7, 0.9] : [-2.3, -0.7, 0.9, 2.5]) vbox(o, -1.19, 1.45, z - 0.55, 1.19, 2.3, z + 0.55, '#26364c');
   for (const z of [-1.5, 1.7]) vbox(o, -1.2, 0.5, z - 0.3, 1.2, 2.4, z + 0.3, '#c5cbd1');
   vbox(o, -1.0, 2.75, -3.5, 1.0, 2.9, 3.5, '#c5cbd1');
@@ -3028,8 +3035,9 @@ function ubahnCar(cab) {
   bogies(o, [-2.4, 2.4]);
   return o;
 }
-const UCAB = ubahnCar(true), UMID = ubahnCar(false);
-const U_CARS = [{ off: 0, model: () => UCAB }, { off: -7.6, model: () => UMID }, { off: -15.2, model: () => UCAB, back: true }];
+const uCars = (c1, c2) => { const cab = ubahnCar(true, c1, c2), mid = ubahnCar(false, c1, c2); return [{ off: 0, model: () => cab }, { off: -7.6, model: () => mid }, { off: -15.2, model: () => cab, back: true }]; };
+// Fünf U-Bahnen: Startbahnhof, Name, Farbe
+const U_TRAINS = [['Polizei', 'U1', '#2e9e48', '#1f4fd1'], ['Schneeberg', 'U2', '#d63a33', '#f2c230'], ['Dino-Insel', 'U3', '#8a4fc0', '#6fd05a'], ['Terminal', 'U4', '#f08a24', '#26364c'], ['Am See', 'U5', '#1fa3b5', '#ffffff']];
 function shipModel(L, W, layers, seed) {
   const o = [], hull = '#1f3a6e', d = 2.2, COL = ['#c8322c', '#1f4fd1', '#f2c230', '#eef1f4', '#2e9e48', '#e2762b'];
   vbox(o, -W / 2, -1.5, -L / 2, W / 2, d, L / 2 - 2.5, hull);
@@ -3187,9 +3195,9 @@ function placeVehicles() {
     const d = Math.hypot(x - 64, z - 40);
     if (!best || d < best.d) best = { x, z, d };
   }
-  for (const [name, def, line] of [['Hauptbahnhof', TRAIN_CARS, 'tgv'], ['Westbahnhof', RED_CARS, 'rex'], ['Seebahnhof', GREEN_CARS, 'isl'], ['Polizei', U_CARS, 'U'], ['Schneeberg', U_CARS, 'U']]) {
-    const st = STATIONS.find(s => s.name === name), n = SEGS[st.seg].pts.length, back = CAR_STEPS({ def }).at(-1) + 15;
-    const tr = { type: 'train', line, def, seg: st.seg, i: (st.idx - back + n) % n, acc: 0, trail: [], speed: 0, wait: 6, pitch: 0, roll: 0, lastStop: name };
+  for (const [name, def, line, no, col] of [['Hauptbahnhof', TRAIN_CARS, 'tgv'], ['Westbahnhof', RED_CARS, 'rex'], ['Seebahnhof', GREEN_CARS, 'isl'], ...U_TRAINS.map(([n, no, c1, c2]) => [n, uCars(c1, c2), 'U', no, c1])]) {
+    const st = STATIONS.find(s => s.name === name && (SEGS[s.seg].y === UY) === (line === 'U')), n = SEGS[st.seg].pts.length, back = CAR_STEPS({ def }).at(-1) + 15;
+    const tr = { type: 'train', line, no, col, def, seg: st.seg, i: (st.idx - back + n) % n, acc: 0, trail: [], speed: 0, wait: 6, pitch: 0, roll: 0, lastStop: name };
     for (let k = 0; k < back; k++) stepFwd(tr, true);
     trainPose(tr);
     vehicles.push(tr);
@@ -3307,7 +3315,7 @@ function peopleMesh(eye) {
   return o;
 }
 const VNAME = { heli: 'Bananen-Hubschrauber', car: 'Polizeiauto', plane: 'Flugzeug', boat: 'Boot', train: 'TGV', bus: 'Bus', ski: 'Ski' };
-const vname = v => v.label ? v.label : v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'sub' ? 'U-Boot' : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn' : TRAIN_NAME[v.line] && v.line !== 'tgv' ? TRAIN_NAME[v.line] : v.model === 'a380' ? 'Airbus A380' : v.svc === 'fire' ? { tank: 'Tanklöschfahrzeug', cmd: 'Kommandowagen' }[v.kind] || 'Drehleiter' : v.svc === 'amb' ? 'Krankenwagen' : v.moto ? 'Geheim-Motorrad' : v.agent ? 'Agentenauto' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.icon ? v.icon : v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : v.model === 'sub' ? '🤿' : '🚢') : v.line === 'U' ? '🚇' : v.svc === 'fire' ? '🚒' : v.svc === 'amb' ? '🚑' : v.moto ? '🏍️' : v.agent ? '🕶️' : { heli: '🚁', car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
+const vname = v => v.label ? v.label : v.type === 'ride' ? RIDE_NAME[v.kind] : v.model === 'sub' ? 'U-Boot' : v.model === 'tug' ? 'Schlepper' : v.model === 'freighter' ? 'Frachter' : v.model === 'cship' ? 'Containerschiff' : v.line === 'U' ? 'U-Bahn ' + v.no : TRAIN_NAME[v.line] && v.line !== 'tgv' ? TRAIN_NAME[v.line] : v.model === 'a380' ? 'Airbus A380' : v.svc === 'fire' ? { tank: 'Tanklöschfahrzeug', cmd: 'Kommandowagen' }[v.kind] || 'Drehleiter' : v.svc === 'amb' ? 'Krankenwagen' : v.moto ? 'Geheim-Motorrad' : v.agent ? 'Agentenauto' : v.civ ? 'Auto' : VNAME[v.type], vicon = v => v.icon ? v.icon : v.type === 'ride' ? RIDE_ICON[v.kind] : v.model ? (v.model === 'a380' ? '✈️' : v.model === 'sub' ? '🤿' : '🚢') : v.line === 'U' ? '🚇' : v.svc === 'fire' ? '🚒' : v.svc === 'amb' ? '🚑' : v.moto ? '🏍️' : v.agent ? '🕶️' : { heli: '🚁', car: '🚓', plane: '✈️', boat: '🚤', train: '🚄', bus: '🚌', ski: '⛷️' }[v.type];
 
 // ── Spieler ─────────────────────────────────────────────────────────
 const pl = { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.1, onGround: false };
@@ -3597,6 +3605,19 @@ function blockedAhead(v) {
   }
   return null;
 }
+// Signal vor dem U-Bahn-Ring: höchstens zwei Züge dürfen hinein, sonst blockieren sich alle im Kreis.
+// Wartet hier einer, fährt der nächste Zug an W5 aus dem Ring hinaus.
+const RING = new Set(['UR', 'UR2', 'UW', 'UW2', 'UC']);
+const inRing = o => RING.has(o.seg) || o.trail.length > 70 && RING.has(o.trail[o.trail.length - 70].seg);
+function ringFull(v) {
+  if (v.seg !== 'UF5') return false;
+  const left = (SEGS.UF5.pts.length - v.i) * TSTEP;
+  if (left > 50 || left < 20) return false;
+  const inside = vehicles.filter(o => o !== v && o.type === 'train' && o.line === 'U' && (inRing(o) || o.seg === 'UF5' && (SEGS.UF5.pts.length - o.i) * TSTEP < 20));
+  if (inside.length < 2) return false;
+  if (!inside.includes(riding)) SWITCHES.W5.div = true;
+  return true;
+}
 function driveTrain(v, dt, inp) {
   const ridden = riding === v;
   if (ridden) {
@@ -3618,6 +3639,7 @@ function driveTrain(v, dt, inp) {
       // Warten zwei Züge aufeinander, darf der zuerst gebaute fahren
       const b = v.blocker = blockedAhead(v);
       if (b && !(b !== 'player' && b.blocker === v && vehicles.indexOf(v) < vehicles.indexOf(b))) want = 0;
+      if (ringFull(v)) { want = 0; v.blocker = v.blocker || 'signal'; }
       v.speed += clamp(want - v.speed, -10 * dt, 5 * dt);
     }
   }
@@ -4461,7 +4483,7 @@ const roofShown = () => state === 'play' && !onMoon && !riding && Math.abs(pl.y 
 // ── Anzeigetafeln ───────────────────────────────────────────────────
 // Rechnet für jeden Zug voraus, wann er wo ankommt: gleiche Regeln wie in driveTrain und die Weichen, wie sie gerade stehen.
 // Hinter einer Weiche ist die Zeit nur ungefähr, weil sie noch umgestellt werden kann.
-const LINE_LOOK = { tgv: ['TGV', '#2f5fe0'], rex: ['EXP', '#d63a33'], isl: ['INSEL', '#2e9e48'], U: ['U', '#2f5fe0'] };
+const LINE_LOOK = { tgv: ['TGV', '#2f5fe0'], rex: ['EXP', '#d63a33'], isl: ['INSEL', '#2e9e48'] };
 function travelTime(d, v) {
   let t = 0;
   const h = 0.05;
@@ -4526,7 +4548,7 @@ function paintBoard(b) {
   const rows = boardRows(b.st);
   if (!rows.length) F('Gerade kommt kein Zug', 256, 150, 34, '#ffd34d', 'center', 480);
   rows.forEach((a, k) => {
-    const y = 87 + k * 66, [name, col] = LINE_LOOK[a.v.line];
+    const y = 87 + k * 66, [name, col] = a.v.no ? [a.v.no, a.v.col] : LINE_LOOK[a.v.line];
     if (k) { c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(10, y - 34, 492, 2); }
     c.fillStyle = col; c.beginPath(); c.roundRect(10, y - 22, 86, 44, 8); c.fill(); F(name, 53, y + 1, 28, '#fff', 'center', 78);
     F(a.to, 108, y + 1, 32, '#fff', 'left', 236); F(boardTime(a), 502, y + 1, 34, a.dep ? '#6dff8a' : a.late ? '#ff9a4d' : '#ffd34d', 'right', 148);
@@ -4544,6 +4566,39 @@ function drawBoards(eye) {
     if (b.sec !== fl(time * 2)) { b.sec = fl(time * 2); paintBoard(b); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, boardCanvas); }
     drawArray(b.quads, IDENT);
     gl.bindTexture(gl.TEXTURE_2D, tex); drawArray(b.frame, IDENT);
+  }
+}
+
+// ── Durchsagen ──────────────────────────────────────────────────────
+// Ding-Dong und Stimme, wenn du am Bahnsteig stehst oder selbst im Zug fährst
+function speak(text) {
+  try { if (!window.speechSynthesis || speechSynthesis.speaking) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; u.rate = 0.95; u.volume = 0.9; speechSynthesis.speak(u); } catch (e) {}
+}
+function announce(text, spoken = text) {
+  tone(784, 0.5, 'sine', 0.07); setTimeout(() => tone(622, 0.8, 'sine', 0.07), 420); setTimeout(() => speak(spoken), 1100);
+  say('📢 ' + text, 4.5);
+}
+const trainTalk = v => v.no ? 'Die ' + v.no : 'Der ' + TRAIN_NAME[v.line];
+let annT = 0;
+function announceUpdate(dt) {
+  if ((annT -= dt) > 0) return;
+  annT = 0.4;
+  if (riding && riding.type === 'train') {
+    const s = ahead(riding).station;
+    if (s && s.d > 8 && s.d < 55 && riding.next !== s.st && riding.speed > 3) { riding.next = s.st; announce(`Nächster Halt: ${s.st.name}`); }
+    else if (s && s.d > 60) riding.next = null;
+    return;
+  }
+  if (riding || heist) return;
+  const here = STATIONS.find(st => { const g = SEGS[st.seg], p = g.pts[clamp(st.idx + Math.round(st.mid / TSTEP), 0, g.pts.length - 1)]; return Math.abs(pl.y - g.y) < 3 && Math.hypot(p.x - pl.x, p.z - pl.z) < 20; });
+  for (const v of vehicles) {
+    if (v.type !== 'train') continue;
+    if (v.wait <= 0) v.saidDep = false; else v.saidArr = null;
+    if (!here) continue;
+    const f = forecast(v), a = f[0];
+    if (!a || a.st !== here) continue;
+    if (a.dep) { if (a.dep < 3.2 && !v.saidDep) { v.saidDep = true; announce('Zurückbleiben bitte! Die Türen schließen.'); } }
+    else if (a.t < 8 && v.saidArr !== here && !a.late) { v.saidArr = here; announce(`Achtung! ${trainTalk(v)} nach ${a.to} fährt ein!`); }
   }
 }
 
@@ -4830,7 +4885,7 @@ function drawFlight(w, h) {
 
 // ── Dino-Insel und Vulkan ───────────────────────────────────────────
 const dinoOk = (x, z) => inRect(x, z, DINO) && get(fl(x), DINO.y - 1, fl(z)) === GRASS && get(fl(x), DINO.y, fl(z)) === AIR;
-const DINOS = [['trex', 192, 172, 1.7, 1.9], ['brach', 176, 172, 1.5, 0.8], ['brach', 186, 170, 1.1, 0.9], ['raptor', 182, 175, 0.55, 3], ['raptor', 184, 176, 0.55, 3], ['raptor', 180, 176, 0.5, 3.2]]
+const DINOS = [['trex', 192, 172, 1.7, 1.9], ['brach', 180, 170, 1.5, 0.8], ['brach', 186, 170, 1.1, 0.9], ['raptor', 182, 175, 0.55, 3], ['raptor', 184, 176, 0.55, 3], ['raptor', 180, 176, 0.5, 3.2]]
   .map(([kind, x, z, size, sp], i) => ({ kind, x: x + 0.5, z: z + 0.5, size, sp, yaw: i, phase: i, wait: i, tx: x, tz: z, roar: 0, cool: 6 }));
 const jeep = { type: 'car', jeep: true, label: 'Jeep', icon: '🚙', x: 177.8, y: SPACE.y, z: 146.5, yaw: 0, pitch: 0, roll: 0, speed: 0, len: 4, top: 14, turn: 1.9 };
 const trike = { type: 'car', dino: true, label: 'Triceratops', icon: '🦕', x: 183.5, y: DINO.y, z: 166.5, yaw: -1.2, pitch: 0, roll: 0, speed: 0, len: 3.4, top: 11, turn: 2.2, turnSpd: 2, step: 0 };
@@ -5009,6 +5064,7 @@ function update(dt) {
   seaUpdate(dt);
   isleUpdate(dt);
   dinoUpdate(dt);
+  announceUpdate(dt);
   ballUpdate(dt);
   peopleUpdate(dt);
   if (!isleSeen && Math.hypot(pl.x - SEAISLE.x, pl.z - SEAISLE.z) < 20) { isleSeen = true; say('🏝️ Willkommen auf der Leuchtturminsel!', 4); }
@@ -5162,7 +5218,10 @@ function render() {
     if (v.type === 'ride') continue;
     if (v === rocket) { drawRocket(); continue; }
     if (v.type === 'train') {
+      // im Tunnel ist es dunkel, die Züge sind trotzdem beleuchtet
+      if (v.line === 'U') gl.uniform3f(U.uSun, 2.3, 2.3, 2.2);
       v.cars.forEach((c, i) => drawArray(v.def[i].model(v), mul(translate(c.x, c.y, c.z), rotY(c.yaw + (v.def[i].back ? Math.PI : 0)))));
+      gl.uniform3f(U.uSun, ...S.sun);
       continue;
     }
     const m = mul(mul(mul(translate(v.x, v.y, v.z), rotY(v.yaw)), rotX(-v.pitch)), rotZ(v.roll));
