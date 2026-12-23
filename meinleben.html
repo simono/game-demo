@@ -81,6 +81,10 @@
   .looks { gap: 6px; }
   .looks button { font-size: 1.9rem; background: rgba(255,255,255,0.6); border-radius: 14px; padding: 4px 8px; border: 3px solid transparent; }
   .looks button.on { border-color: #7a3fd0; background: #fff; }
+  .speeds { display: flex; gap: 6px; margin-bottom: 10px; }
+  .speeds button { flex: 1; background: rgba(255,255,255,0.6); color: #4a2f7a; font-weight: 800; border-radius: 14px; padding: 8px 4px; border: 3px solid transparent; }
+  .speeds button.on { border-color: #7a3fd0; background: #fff; }
+  .speeds small { display: block; font-weight: 600; font-size: 0.7rem; opacity: 0.8; }
   .startbtn { width: 100%; background: linear-gradient(160deg, #2ecc71, #1b9e55); color: #fff; font-weight: 900; font-size: 1.3rem; padding: 14px; border-radius: 16px; margin-top: 6px; box-shadow: 0 6px 14px rgba(27,158,85,0.4); }
   .contbtn { width: 100%; background: #7a3fd0; color: #fff; font-weight: 900; font-size: 1.1rem; padding: 12px; border-radius: 16px; margin-top: 10px; }
   .best { margin-top: 14px; font-weight: 700; color: #4a2f7a; font-size: 0.9rem; }
@@ -112,6 +116,7 @@
     <div class="tag">Vom Baby bis ins hohe Alter: Wie wird dein Leben?</div>
     <input id="nameIn" maxlength="16" placeholder="✏️ Wie heißt du?" autocomplete="off" spellcheck="false">
     <div class="looks" id="looks"></div>
+    <div class="speeds" id="speeds"></div>
     <button class="startbtn" id="startBtn">👶 Leben starten</button>
     <button class="contbtn" id="contBtn" hidden></button>
     <div class="best" id="bestTxt"></div>
@@ -182,7 +187,7 @@ function newLife(name) {
     houses: [], cars: [], pets: [], partner: null, married: false, kids: [], famous: false,
     people: [{ name: pick(NAMES.slice(0, 20)) + ' (Mama)', role: 'Mama', icon: '👩', rel: rnd(75, 100), age: rnd(25, 38) },
              { name: pick(NAMES.slice(0, 20)) + ' (Papa)', role: 'Papa', icon: '👨', rel: rnd(70, 100), age: rnd(26, 40) }],
-    maxAge: rnd(80, 104), done: {}, log: [],
+    maxAge: rnd(80, 104), speed, step: 1, done: {}, log: [],
   };
   // Mama und Papa bekommen passende Namen
   L.people[0].name = pick(['Anna', 'Julia', 'Sarah', 'Laura', 'Katrin', 'Nina', 'Sandra']) + ' (Mama)';
@@ -213,22 +218,43 @@ function stage() {
 }
 
 // ── Ein Jahr älter ──────────────────────────────────────────────────
+// So viele Jahre springt ein Klick, je nach Länge des Lebens: [Baby, Schulzeit, erwachsen, ab 60]
+const SPEEDS = { kurz: { label: '⚡ Kurz', info: 'etwa 30 Klicks', by: [3, 2, 4, 5] }, mittel: { label: '🙂 Mittel', info: 'etwa 50 Klicks', by: [3, 1, 2, 3] }, lang: { label: '🐢 Lang', info: 'jedes Jahr einzeln', by: [1, 1, 1, 1] } };
+let speed = 'kurz';
+// Vor wichtigen Tagen (Schulwechsel, 18. Geburtstag, Ende der Ausbildung, Rente) hält der Sprung an
+function nextStep() {
+  const a = L.age, by = (SPEEDS[L.speed] || SPEEDS.kurz).by;
+  let s = by[a < 6 ? 0 : a < 18 ? 1 : a < 60 ? 2 : 3];
+  for (const stop of [6, 10, 16, 18, 67]) if (a < stop && a + s > stop) s = stop - a;
+  return L.study ? Math.min(s, L.study.left) : s;
+}
+// Wer mehrere Jahre springt, hat auch mehr Zeit zum Üben und mehr Versuche
+const more = n => Math.round(n * (1 + ((L.step || 1) - 1) * 0.6));
+const luck = p => chance(1 - (1 - Math.min(p, 1)) ** (L.step || 1));
 function ageUp() {
   if (!L.alive || queue.length) return;
-  L.age++; L.done = {};
-  L.log.push({ age: L.age, items: [] });
-  for (const p of L.people) p.age++;
-  for (const k of L.kids) k.age++;
-  if (L.partner) L.partner.age++;
-  milestones();
-  money();
-  body();
-  pets();
-  // Ein zufälliges Ereignis pro Jahr, manchmal zwei
-  const pool = EVENTS.filter(e => L.age >= e.min && L.age <= e.max && (!e.if || e.if()));
-  if (pool.length && chance(0.75)) { const e = pick(pool); queue.push(e); }
-  if (pool.length > 3 && chance(0.2)) { const e = pick(pool); if (!queue.includes(e)) queue.push(e); }
-  if (L.alive && (L.health <= 0 || L.age >= L.maxAge + Math.floor((L.health - 50) / 10))) die();
+  const n = nextStep(), broke = L.money < 0, job = L.job;
+  L.done = {}; L.step = 0;
+  L.log.push({ from: L.age + 1, age: L.age + 1, items: [] });
+  for (let k = 0; k < n; k++) {
+    L.age++; L.step++; L.log[L.log.length - 1].age = L.age;
+    for (const p of L.people) p.age++;
+    for (const c of L.kids) c.age++;
+    if (L.partner) L.partner.age++;
+    milestones();
+    money();
+    body();
+    pets();
+    if (L.health <= 0 || L.age >= L.maxAge + Math.floor((L.health - 50) / 10)) { die(); break; }
+    // Bei Schulden, Jobverlust oder einer Entscheidung sofort anhalten
+    if (queue.length || !broke && L.money < 0 || job && !L.job) break;
+  }
+  // Danach ein zufälliges Ereignis, manchmal zwei
+  if (L.alive) {
+    const pool = EVENTS.filter(e => L.age >= e.min && L.age <= e.max && (!e.if || e.if()));
+    if (pool.length && chance(L.step > 1 ? 0.9 : 0.75)) queue.push(pick(pool));
+    if (pool.length > 3 && chance(0.2)) { const e = pick(pool); if (!queue.includes(e)) queue.push(e); }
+  }
   save(); render(); nextEvent();
 }
 function milestones() {
@@ -272,7 +298,7 @@ function money() {
   if (adult() && !L.study) {
     const h = house(), costs = (h && h.price > 1000 ? 6000 : 11000) + L.cars.length * 900 + L.kids.filter(k => k.age < 18).length * 4000;
     L.money -= costs;
-    if (L.money < 0) { change('happy', -8); write(`💸 Du hast Schulden! Du brauchst dringend Geld.`, 'bad'); }
+    if (L.money < 0) { change('happy', -8); const t = '💸 Du hast Schulden! Du brauchst dringend Geld.'; if (!L.log[L.log.length - 1].items.some(i => i.text === t)) write(t, 'bad'); }
   }
   if (L.age === 14 && !L.job) L.money += 50;
 }
@@ -428,7 +454,7 @@ function openPanel(p) {
         const ok = canDo(j);
         h += row(j.icon, j.name, `${euro(j.pay)} im Jahr${need.length ? ' · braucht: ' + need.join(', ') : ''}`, L.job && L.job.id === j.id ? '' : btn('Bewerben', 'apply:' + j.id, ok && !L.job && once('apply')));
       }
-      if (!once('apply')) h += `<p style="font-size:0.85rem;opacity:0.7">Du hast dich dieses Jahr schon beworben.</p>`;
+      if (!once('apply')) h += `<p style="font-size:0.85rem;opacity:0.7">Du hast dich gerade erst beworben. Versuch es nach dem nächsten Geburtstag wieder!</p>`;
     } else if (!adult()) {
       h += `<p style="margin-top:10px">Jobs gibt es ab 18. Bis dahin: lernen, lernen, lernen! 📚 ${L.age >= 13 ? 'Unter „Machen“ kannst du Zeitungen austragen.' : ''}</p>`;
     }
@@ -463,13 +489,13 @@ function openPanel(p) {
     for (const pt of PETS) h += row(pt.icon, pt.kind, euro(pt.price), btn('Holen', 'buypet:' + pt.kind, L.age >= 5 && L.money >= pt.price && once('buypet'), 'green'));
   }
   if (p === 'fun') {
-    h += `<h2>🎯 Was machst du dieses Jahr? <button class="close" data-a="close">✕</button></h2>`;
+    h += `<h2>🎯 Was machst du jetzt? <button class="close" data-a="close">✕</button></h2>`;
     const acts = [
       ['🏃', 'Sport machen', 'Gesundheit ⬆️', 'sport', L.age >= 4],
       ['📚', 'Lernen', 'Schlauer werden ⬆️', 'learn', L.age >= 5],
       ['🎮', 'Zocken', 'Glück ⬆️, ein bisschen dümmer', 'game', L.age >= 5],
       ['🩺', 'Zum Arzt', 'Gesundheit ⬆️', 'doc', true],
-      ['📰', 'Zeitungen austragen', '+800 €', 'paper', L.age >= 13 && L.age < 18],
+      ['📰', 'Zeitungen austragen', '+' + euro(800 * (L.step || 1)), 'paper', L.age >= 13 && L.age < 18],
       ['🎉', 'Party feiern', 'Beliebt ⬆️', 'party', L.age >= 14],
       ['🚗', 'Führerschein machen', '2.500 €', 'license', L.age >= 17 && !L.license],
       ['🏖️', 'Urlaub machen', '2.000 €, Glück ⬆️', 'holiday', adult()],
@@ -492,8 +518,8 @@ function doAction(a) {
   if (act === 'apply') {
     L.done.apply = 1;
     const j = JOBS.find(j => j.id === arg);
-    if (chance(0.55 + L.smart / 300 + L.popular / 400)) { L.job = { id: j.id, pay: j.pay }; L.jobYears = 0; say(`${j.icon} Du hast den Job bekommen: ${j.name}!`, 'good'); change('happy', 10); }
-    else say(`📭 Absage von ${j.name}. Nächstes Jahr nochmal versuchen!`, 'bad');
+    if (luck(0.55 + L.smart / 300 + L.popular / 400)) { L.job = { id: j.id, pay: j.pay }; L.jobYears = 0; say(`${j.icon} Du hast den Job bekommen: ${j.name}!`, 'good'); change('happy', 10); }
+    else say(`📭 Absage von ${j.name}. Versuch es später nochmal!`, 'bad');
   }
   if (act === 'quit') { say(`👋 Du hast gekündigt.`); L.job = null; }
   if (act === 'uni') { L.study = { kind: 'uni', left: 4 }; say('🎓 Du studierst jetzt!'); }
@@ -502,22 +528,22 @@ function doAction(a) {
   if (act === 'sellh') { const x = HOUSES.find(x => x.id === arg); L.money += x.price * 0.8; L.houses.splice(L.houses.indexOf(x.id), 1); say(`🪧 ${x.name} verkauft.`); }
   if (act === 'buyc') { const c = CARS.find(c => c.id === arg); L.money -= c.price; L.cars.push(c.id); change('happy', 6); say(`${c.icon} Neues Fahrzeug: ${c.name}!`, 'good'); }
   if (act === 'sellc') { const c = CARS.find(c => c.id === arg); L.money += c.price * 0.6; L.cars.splice(L.cars.indexOf(c.id), 1); say(`🪧 ${c.name} verkauft.`); }
-  if (act === 'time') { L.done['time' + arg] = 1; const p = L.people[+arg]; p.rel = clamp(p.rel + rnd(8, 15), 0, 100); change('happy', 3); say(`${p.icon} Schöne Zeit mit ${p.name.split(' (')[0]} verbracht.`); }
+  if (act === 'time') { L.done['time' + arg] = 1; const p = L.people[+arg]; p.rel = clamp(p.rel + more(rnd(8, 15)), 0, 100); change('happy', 3); say(`${p.icon} Schöne Zeit mit ${p.name.split(' (')[0]} verbracht.`); }
   if (act === 'kid') { L.done['kid' + arg] = 1; change('happy', 5); say(`🧸 Du hast mit ${L.kids[+arg].name} gespielt.`); }
   if (act === 'pet') { L.done['pet' + arg] = 1; change('happy', 4); say(`${L.pets[+arg].icon} ${L.pets[+arg].name} hat sich gefreut.`); }
-  if (act === 'date') { L.done.date = 1; L.partner.rel = clamp(L.partner.rel + rnd(8, 15), 0, 100); change('happy', 5); say(`💕 Romantisches Date mit ${L.partner.name}.`); }
-  if (act === 'friend') { L.done.friend = 1; if (chance(0.4 + L.popular / 200)) say(`🤝 Neuer Freund: ${addFriend()}!`, 'good'); else say('😶 Heute hat es nicht geklappt mit neuen Freunden.'); }
-  if (act === 'love') { L.done.love = 1; if (chance(0.45 + L.popular / 300)) { L.partner = { name: pick(NAMES), rel: 65, age: L.age + rnd(-3, 3) }; change('happy', 12); say(`💕 Du bist jetzt mit ${L.partner.name} zusammen!`, 'good'); } else say('💔 Diesmal hat es nicht gefunkt.'); }
+  if (act === 'date') { L.done.date = 1; L.partner.rel = clamp(L.partner.rel + more(rnd(8, 15)), 0, 100); change('happy', 5); say(`💕 Romantisches Date mit ${L.partner.name}.`); }
+  if (act === 'friend') { L.done.friend = 1; if (luck(0.4 + L.popular / 200)) say(`🤝 Neuer Freund: ${addFriend()}!`, 'good'); else say('😶 Heute hat es nicht geklappt mit neuen Freunden.'); }
+  if (act === 'love') { L.done.love = 1; if (luck(0.45 + L.popular / 300)) { L.partner = { name: pick(NAMES), rel: 65, age: L.age + rnd(-3, 3) }; change('happy', 12); say(`💕 Du bist jetzt mit ${L.partner.name} zusammen!`, 'good'); } else say('💔 Diesmal hat es nicht gefunkt.'); }
   if (act === 'marry') { L.done.marry = 1; if (L.partner.rel > 55 || chance(0.4)) { L.married = true; L.money -= 8000; change('happy', 20); say(`💒 Hochzeit mit ${L.partner.name}!`, 'good'); } else { L.partner.rel -= 10; say(`😬 ${L.partner.name} hat Nein gesagt… noch nicht.`, 'bad'); } }
   if (act === 'baby' && L.kids.length < 5) { L.done.baby = 1; const k = { name: pick(NAMES), age: 0 }; L.kids.push(k); change('happy', 15); say(`👶 ${k.name} ist geboren!`, 'good'); }
   if (act === 'buypet') { L.done.buypet = 1; const t = PETS.find(p => p.kind === arg); L.money -= t.price; const name = pick(['Flocke', 'Krümel', 'Sternchen', 'Rocky', 'Luna', 'Max', 'Bella', 'Pünktchen', 'Kiwi']); L.pets.push({ kind: t.kind, icon: t.icon, name, age: 0, life: t.life }); change('happy', 8); say(`${t.icon} Dein neues Haustier: ${t.kind} ${name}!`, 'good'); }
   const fun = {
-    sport: () => { change('health', rnd(3, 6)); L.sportYears++; return '🏃 Du hast viel Sport gemacht.'; },
-    learn: () => { change('smart', rnd(3, 7)); return '📚 Fleißig gelernt.'; },
+    sport: () => { change('health', more(rnd(3, 6))); L.sportYears += L.step || 1; return '🏃 Du hast viel Sport gemacht.'; },
+    learn: () => { change('smart', more(rnd(3, 7))); return '📚 Fleißig gelernt.'; },
     game: () => { change('happy', rnd(3, 6)); change('smart', -1); return '🎮 Stundenlang gezockt!'; },
-    doc: () => { change('health', rnd(2, 6)); if (adult()) L.money -= 50; return '🩺 Beim Arzt gewesen.'; },
-    paper: () => { L.money += 800; return '📰 800 € mit Zeitungen verdient.'; },
-    party: () => { change('popular', rnd(3, 7)); change('happy', 3); return '🎉 Super Party!'; },
+    doc: () => { change('health', more(rnd(2, 6))); if (adult()) L.money -= 50; return '🩺 Beim Arzt gewesen.'; },
+    paper: () => { const n = 800 * (L.step || 1); L.money += n; return `📰 ${euro(n)} mit Zeitungen verdient.`; },
+    party: () => { change('popular', more(rnd(3, 7))); change('happy', 3); return '🎉 Super Party!'; },
     license: () => { L.money -= 2500; if (chance(0.75)) { L.license = true; return '🪪 Führerschein bestanden!'; } return '😬 Durch die Prüfung gefallen. Das Geld ist weg.'; },
     holiday: () => { L.money -= 2000; change('happy', 10); change('health', 3); return `🏖️ Urlaub in ${pick(['Italien', 'Spanien', 'Griechenland', 'Dänemark', 'Japan', 'Kanada'])}!`; },
     lotto: () => { L.money -= 10; if (Math.random() < 0.004) { L.money += 2000000; change('happy', 30); return '🤑🤑 LOTTO-GEWINN! 2 MILLIONEN EURO!'; } return '🎰 Keine Richtigen. Nächstes Mal!'; },
@@ -542,8 +568,10 @@ function render() {
   $('pmoney').style.color = L.money < 0 ? '#c0392b' : '#1b7a3a';
   const st = [['❤️ Gesundheit', L.health, '#e74c3c'], ['😊 Glück', L.happy, '#f1c40f'], ['🧠 Schlau', L.smart, '#3498db'], ['⭐ Beliebt', L.popular, '#e84393']];
   $('stats').innerHTML = st.map(([n, v, c]) => `<div class="stat">${n} <span style="float:right">${v}</span><div class="bar"><i style="width:${v}%;background:${c}"></i></div></div>`).join('');
-  $('log').innerHTML = L.log.map(y => `<div class="year">${y.age === 0 ? '👶 Geburt' : `🎂 ${y.age} Jahre`}</div>` + (y.items.length ? y.items.map(i => `<div class="entry ${i.kind}">${i.text}</div>`).join('') : '<div class="entry" style="opacity:0.6">Ein ruhiges Jahr.</div>')).join('');
+  $('log').innerHTML = L.log.map(y => `<div class="year">${y.age === 0 ? '👶 Geburt' : `🎂 ${y.from && y.from < y.age ? y.from + ' bis ' : ''}${y.age} Jahre`}</div>` + (y.items.length ? y.items.map(i => `<div class="entry ${i.kind}">${i.text}</div>`).join('') : `<div class="entry" style="opacity:0.6">${y.from < y.age ? 'Ruhige Jahre.' : 'Ein ruhiges Jahr.'}</div>`)).join('');
   $('log').scrollTop = $('log').scrollHeight;
+  const n = nextStep();
+  $('ageBtn').innerHTML = `<b>🎂</b>+${n} Jahr${n > 1 ? 'e' : ''}`;
   $('ageBtn').disabled = !L.alive;
 }
 
@@ -551,6 +579,7 @@ function render() {
 function showStart() {
   $('start').hidden = false;
   $('looks').innerHTML = LOOKS.map((l, i) => `<button data-l="${i}" class="${i === look ? 'on' : ''}">${l[0]}</button>`).join('');
+  $('speeds').innerHTML = Object.entries(SPEEDS).map(([k, s]) => `<button data-s="${k}" class="${k === speed ? 'on' : ''}">${s.label}<small>${s.info}</small></button>`).join('');
   let saved = null; try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) {}
   const cont = $('contBtn');
   if (saved && saved.alive) { cont.hidden = false; cont.textContent = `▶ Weiterspielen: ${saved.name}, ${saved.age} Jahre`; cont.onclick = () => { L = saved; queue = []; $('start').hidden = true; render(); }; }
@@ -559,6 +588,7 @@ function showStart() {
   $('bestTxt').textContent = best ? `🏆 Bestes Leben: ${best.name}, ${best.age} Jahre, ${best.score} Punkte` : '';
 }
 $('looks').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; look = +b.dataset.l; showStart(); });
+$('speeds').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { speed = b.dataset.s; showStart(); } });
 $('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('startBtn').click(); });
 $('startBtn').addEventListener('click', () => {
   const name = $('nameIn').value.trim() || pick(NAMES);
